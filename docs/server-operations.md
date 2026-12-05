@@ -24,15 +24,19 @@ Restic 0.16 or later is supported for backup operations (Ubuntu 24.04 packages
 
 ```sh
 bin/setup
-bin/app-setup
 bin/check-application
 bin/preview
 ```
 
-`bin/app-setup` uses `python3` by default; set `NEWS_PYTHON` to another
+`bin/setup` runs `bin/setup-application`; run that alone to rebuild the
+environment. It uses `python3` by default; set `NEWS_PYTHON` to another
 Python 3.14 or later executable if needed. It recreates the checkout-local `.venv`,
 installs the hash-locked production and test requirements, and installs Chromium.
-Stop any worker using that environment before running setup.
+In the checkout the installed [worker](worker-operations.md) runs from, it
+exits nonzero and leaves `.venv` unchanged while a batch holds the worker lock;
+run setup again after the batch finishes. It checks the lock only when it
+starts, so avoid running `bin/setup` or `bin/setup-application` there near the
+06:00 start.
 On Linux, install Chromium system packages with
 `.venv/bin/python -m playwright install --with-deps chromium`.
 
@@ -145,8 +149,15 @@ found port 3070 free; confirm this before rollout.
    The owner authorized reuse of the existing sending-only key on September 25,
    2026; see the [email decision](implementation-design.md#email-delivery).
    Set the sender to `News <news@jubishop.com>` and put the privately selected
-   owner recipient in configuration. Coordinate rotation with other consumers
-   of the shared key.
+   owner recipient in configuration. Change the key and the alert address in
+   the Mac's `~/.env` only: vps-infra's
+   [alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
+   keeps `app.env`'s `RESEND_API_KEY`, and `NEWS_ALERT_TO` from `EMAIL_TO`, in
+   step with it, both in `/etc/news/app.env` and in the Mac's recovery copy
+   `~/.config/news/app.env`. After changing the server file it restarts
+   `news.service`; the one-shot `news-backup`, `news-maintain`, and
+   `news-restore-check` units read `app.env` at each start and need no
+   restart. It leaves `NEWS_OWNER_EMAIL`, the owner's login, alone.
 5. Install `restic` and `curl`, and confirm the [shared Python runtime](#production-python).
    Create root-owned `/etc/news/app.env` and `/etc/news/backup.env`, mode 0600. Copy the shapes from
    [.env.example](../.env.example) and [backup example](../ops/backup.env.example).
