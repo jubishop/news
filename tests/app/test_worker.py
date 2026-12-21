@@ -55,7 +55,7 @@ class WorkerTests(WorkerFixture):
         self.assertEqual(option("--permission-mode"), "dontAsk")
         self.assertEqual(option("--allowedTools"), "Read,Glob,Grep,WebSearch,mcp__news_history__query,mcp__news_history__get,"
                                                    "mcp__news_fetch__fetch_page")
-        self.assertEqual(option("--disallowedTools"), "mcp__news_history__multi_get,mcp__news_history__status")
+        self.assertEqual(option("--disallowedTools"), "mcp__news_history__multi_get,mcp__news_history__status,mcp__news_history__metadata")
         servers = json.loads(Path(option("--mcp-config")).read_text())["mcpServers"]
         self.assertEqual(list(servers), ["news_history", "news_fetch"])
         self.assertEqual(servers["news_history"]["type"], "http")
