@@ -6,7 +6,7 @@ status: current
 
 The Mac worker runs the Claude Code CLI with Claude Code's built-in web search
 and the worker's own [page browser](#page-browser) in place of Claude Code's
-WebFetch. Its model is Claude Sonnet 5.5 unless the private config selects
+WebFetch. Its model is Claude Sonnet 5.6 unless the private config selects
 another. Python handles the News API, eight
 concurrent reporters, durable results, and retries. A private QMD MCP
 connection provides [semantic article history search](article-history-search.md).
@@ -46,7 +46,7 @@ its child. Research bills only the worker's own
 Preflight requires the `claude.ai` subscription login method, which research
 uses without a key and falls back to with one.
 
-The shared defaults are `claude-sonnet-5-5` and high effort, following the
+The shared defaults are `claude-sonnet-5-6` and high effort, following the
 [model decision](reporting-worker.md#model-engine). `model` and `effort` in the
 private config override them. `effort` accepts `low`, `medium`, `high`,
 `xhigh`, or `max`. Use a documented model identifier when changing models.
@@ -527,7 +527,7 @@ An existing installation keeps its service token, server monitoring, history
 snapshot, and pending results. After the Claude Code change merges, perform
 steps 1, 3, 4, and 5 above. Before step 3, edit the mode-0600 private config:
 replace `codex` with the absolute `claude` path (`~/.local/bin/claude` from
-the official installer), set `model` to `claude-sonnet-5-5`, and replace
+the official installer), set `model` to `claude-sonnet-5-6`, and replace
 `reasoning_effort` with `effort`. Step 5 retires the cron entry. Delete the
 old `cron.log` only after it is no longer needed. Observing the next 06:00
 batch is separate from this immediate migration.

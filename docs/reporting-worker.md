@@ -124,6 +124,13 @@ the worker's machine rather than requested through the newsroom.
 
 ## Model engine
 
+Accepted on December 21, 2026: make Claude Sonnet 5.6 (`claude-sonnet-5-6`)
+the shared default model, replacing Sonnet 5.5, in this Mac's private worker
+config too. The owner asked for every scheduled job on this Mac that runs a
+Claude model to move to the 5.6 release, which costs the same per token. High
+effort, now stated against a lower model default, and the rest of the engine
+are unchanged.
+
 Accepted on November 4, 2026: make Claude Sonnet 5.5 (`claude-sonnet-5-5`)
 the shared default model, replacing Haiku 5.5 in the code and the example
 config. This Mac's private worker config already selected Sonnet 5.5 under

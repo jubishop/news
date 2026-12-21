@@ -43,10 +43,10 @@ class WorkerTests(WorkerFixture):
         self.assertNotIn("test-secret", json.dumps(capture))
         argv = capture["argv"]
         option = lambda name: argv[argv.index(name) + 1]
-        self.assertEqual(option("--model"), "claude-sonnet-5-5")
+        self.assertEqual(option("--model"), "claude-sonnet-5-6")
         self.assertEqual(option("--effort"), "high")
         invocation = json.loads((Path(capture["cwd"]) / "invocation.json").read_text())
-        self.assertEqual(invocation["model"], "claude-sonnet-5-5")
+        self.assertEqual(invocation["model"], "claude-sonnet-5-6")
         self.assertEqual(invocation["auth"], "subscription")
         self.assertNotIn("ANTHROPIC_API_KEY", capture["env"])
         for flag in ("--print", "--restricted", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"):
@@ -55,7 +55,7 @@ class WorkerTests(WorkerFixture):
         self.assertEqual(option("--permission-mode"), "dontAsk")
         self.assertEqual(option("--allowedTools"), "Read,Glob,Grep,WebSearch,mcp__news_history__query,mcp__news_history__get,"
                                                    "mcp__news_fetch__fetch_page")
-        self.assertEqual(option("--disallowedTools"), "mcp__news_history__multi_get,mcp__news_history__status")
+        self.assertEqual(option("--disallowedTools"), "mcp__news_history__multi_get,mcp__news_history__status,mcp__news_history__metadata")
         servers = json.loads(Path(option("--mcp-config")).read_text())["mcpServers"]
         self.assertEqual(list(servers), ["news_history", "news_fetch"])
         self.assertEqual(servers["news_history"]["type"], "http")

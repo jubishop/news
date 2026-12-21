@@ -173,7 +173,7 @@ def validate_result(value):
     return result
 
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # The worker's own Anthropic API key, read from the checkout's gitignored .env
 # under a name that other Anthropic clients do not pick up.
@@ -182,7 +182,7 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 TOOLS = ("Read", "Glob", "Grep", "WebSearch")
 HISTORY_TOOLS = ("mcp__news_history__query", "mcp__news_history__get")
 # QMD also serves these; reporters receive only search and article reading.
-HIDDEN_HISTORY_TOOLS = ("mcp__news_history__multi_get", "mcp__news_history__status")
+HIDDEN_HISTORY_TOOLS = ("mcp__news_history__multi_get", "mcp__news_history__status", "mcp__news_history__metadata")
 # The page browser replaces WebFetch, which bot blocks, redirects, and PDFs defeat.
 FETCH_TOOLS = ("mcp__news_fetch__fetch_page",)
 FETCH_SERVER = Path(__file__).with_name("worker_fetch.py")
