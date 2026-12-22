@@ -24,9 +24,9 @@ ARTICLE = {
     "sources": [{"title": "Primary source", "url": "https://example.com/story"}],
 }
 RESULT = {"outcome": "published", "articles": [ARTICLE], "reason": "", "error": None}
-# Seconds to wait for other processes to start or act, which can take tens of seconds on a loaded machine.
-# Only a failing test waits this long.
-WAIT_LIMIT = 120
+# Seconds to wait for other processes to start or act. A batch starts 14 interpreters in turn before its first
+# research runs, and each can take many seconds on a loaded machine. Only a failing test waits this long.
+WAIT_LIMIT = 300
 
 
 class Newsroom:
