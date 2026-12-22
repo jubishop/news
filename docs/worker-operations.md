@@ -501,11 +501,14 @@ After the PR is merged and its full checks pass:
    runs `--check` and refuses while a batch holds the worker lock. It removes
    only the cron entry ending in `# news-reporting-worker`, preserving other
    cron jobs. It then writes `~/Library/LaunchAgents/com.jubishop.news.worker.plist`
-   and loads it with `launchctl bootstrap`. Verify that
-   `launchctl print gui/$(id -u)/com.jubishop.news.worker` shows the 06:00
-   calendar interval and the permanent checkout. Verify that `crontab -l`
-   has no News entry. Repeating installation is safe; it reloads the agent
-   only when its definition changed.
+   and loads it with `launchctl bootstrap`. The agent starts through the
+   owner's signed `~/.local/bin/job-launcher --exec`, so Login Items lists it
+   under the owner's name, or through `/bin/sh` where that launcher isn't
+   installed. Verify that
+   `launchctl print gui/$(id -u)/com.jubishop.news.worker` shows that program,
+   the 06:00 calendar interval, and the permanent checkout. Verify that
+   `crontab -l` has no News entry. Repeating installation is safe; it reloads
+   the agent only when its definition changed.
 6. With no test reporters due, run one normal worker batch to record today's
    real check-in. If real jobs are already due, coordinate the batch with the
    owner's intended first reporting date instead of claiming them as a test.

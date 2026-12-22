@@ -20,10 +20,17 @@ LEGACY_CRON_MARKER = "# news-reporting-worker"
 def definition(config, checkout, state):
     python = checkout / ".venv/bin/python"
     command = f"exec {shlex.quote(str(python))} -B -m news.worker --config {shlex.quote(str(config))} > {shlex.quote(str(state / 'scheduled.log'))} 2>&1"
+    program = ["/bin/sh", "-c", command]
+    # Login Items names an agent for its program. The owner's signed launcher
+    # becomes the shell, so the worker keeps its own process and privacy grants.
+    launcher = Path.home() / ".local/bin/job-launcher"
+    if os.access(launcher, os.X_OK):
+        program = [str(launcher), "--exec", *program]
     # launchd uses the system timezone and starts a calendar job missed
-    # during sleep after wake. Each start replaces the previous batch log.
+    # during sleep after wake. Each start replaces the previous batch log,
+    # which launchd's StandardOutPath would append to.
     return plistlib.dumps({
-        "Label": LABEL, "ProgramArguments": ["/bin/sh", "-c", command],
+        "Label": LABEL, "ProgramArguments": program,
         "WorkingDirectory": str(checkout), "StartCalendarInterval": {"Hour": 6, "Minute": 0},
     })
 

@@ -57,6 +57,12 @@ class LaunchAgentTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0 if self.loaded else 113, "", "")
         return subprocess.CompletedProcess(args, 0, "", "")
 
+    def add_launcher(self):
+        launcher = self.root / "home/.local/bin/job-launcher"
+        launcher.parent.mkdir(parents=True)
+        launcher.touch(mode=0o755)
+        return launcher
+
     def changes(self):
         return [args[:2] for args in self.calls if args[:2] in (["crontab", "-"], ["crontab", "-r"], ["launchctl", "bootstrap"], ["launchctl", "bootout"])]
 
@@ -66,11 +72,27 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(job["StartCalendarInterval"], {"Hour": 6, "Minute": 0})
         self.assertEqual(job["WorkingDirectory"], str(self.root.resolve()))
         command = job["ProgramArguments"][-1]
-        self.assertEqual(job["ProgramArguments"][:2], ["/bin/sh", "-c"])
+        self.assertEqual(job["ProgramArguments"], ["/bin/sh", "-c", command])
         self.assertIn("-m news.worker --config '" + str(self.config.resolve()) + "'", command)
         self.assertIn("'" + str((self.root / "state/scheduled.log").resolve()) + "'", command)
         self.assertFalse(self.agent.exists())
         self.assertEqual(self.changes(), [])
+
+    def test_agent_starts_through_the_job_launcher_where_it_is_installed(self):
+        shell = plistlib.loads(install(self.config, self.root).encode())["ProgramArguments"]
+        launcher = self.add_launcher()
+        job = plistlib.loads(install(self.config, self.root).encode())
+        self.assertEqual(job["ProgramArguments"], [str(launcher), "--exec", *shell])
+        launcher.chmod(0o644)
+        self.assertEqual(plistlib.loads(install(self.config, self.root).encode())["ProgramArguments"], shell)
+
+    def test_installing_the_launcher_reloads_an_agent_started_through_the_shell(self):
+        install(self.config, self.root, apply=True)
+        self.assertEqual(self.loaded["ProgramArguments"][0], "/bin/sh")
+        launcher, self.calls = self.add_launcher(), []
+        install(self.config, self.root, apply=True)
+        self.assertEqual(self.changes(), [["launchctl", "bootout"], ["launchctl", "bootstrap"]])
+        self.assertEqual(self.loaded["ProgramArguments"][0], str(launcher))
 
     def test_install_loads_the_agent_and_removes_only_the_legacy_cron_entry(self):
         install(self.config, self.root, apply=True)
