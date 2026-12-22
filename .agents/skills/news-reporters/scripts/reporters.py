@@ -4,8 +4,8 @@
 Each command runs over SSH as the news user and prints a JSON object. A change
 first backs up the database, replacing the previous helper backup at
 BACKUP_DIR/reporters-before-change.sqlite3, then commits in one transaction
-and reads the reporter back. Its result has before, after, backup_path, and
-verified.
+and reads the reporter back. Its result has before and after, both without
+instructions, backup_path, and verified.
 """
 
 import argparse
@@ -14,6 +14,13 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+
+USAGE = """
+  %(prog)s [options] list [--all]
+  %(prog)s [options] show ID
+  %(prog)s [options] create --data FILE
+  %(prog)s [options] update ID --if-version N --data FILE
+  %(prog)s [options] {pause,resume,delete} ID --if-version N"""
 
 DETAILS = """\
 reporter data:
@@ -35,8 +42,15 @@ errors:
 """
 
 
+def render(response):
+    """Compact JSON, with a line for each reporter in a list."""
+    if "reporters" not in response:
+        return json.dumps(response)
+    return '{"reporters": [\n' + ",\n".join(map(json.dumps, response["reporters"])) + "\n]}"
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, epilog=DETAILS,
+    parser = argparse.ArgumentParser(usage=USAGE, description=__doc__, epilog=DETAILS,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     if sys.version_info < (3, 14):
         parser.error("News reporter administration requires Python 3.14 or later.")
@@ -46,7 +60,7 @@ def main():
     parser.add_argument("--database", default="/var/lib/news/news.sqlite3", help="(default: %(default)s)")
     parser.add_argument("--backup-dir", default="/var/lib/news/reporter-backups", help="(default: %(default)s)")
     commands = parser.add_subparsers(dest="action", required=True)
-    listing = commands.add_parser("list", help="List active reporters without instructions")
+    listing = commands.add_parser("list", help="List active reporters, without instructions or empty fields")
     listing.add_argument("--all", action="store_true", help="Include completed and deleted reporters")
     commands.add_parser("show", help="Read a reporter with its instructions and config_version").add_argument("id")
     create = commands.add_parser("create", help="Create a reporter")
@@ -86,7 +100,7 @@ def main():
             response = None
         if result.returncode == 255 or not isinstance(response, dict):
             raise RuntimeError("SSH did not return a complete result. Inspect list/show before retrying a change.")
-        print(json.dumps(response, indent=2))
+        print(render(response))
         return 0 if result.returncode == 0 else 1
     except (subprocess.TimeoutExpired, RuntimeError) as error:
         message = ("SSH timed out. Inspect list/show before retrying a change."

@@ -14,9 +14,9 @@ connection defaults, reporter fields, schedule rules, and errors.
 
 ## Choose the reporter and assignment
 
-List reporters before creating or changing one, and `show` one to read its
-instructions, schedule, and status. Resolve an ambiguous target with the
-owner, and reuse an existing reporter when the request is an edit.
+List reporters before creating or changing one, and `show` the one you will
+change. Resolve an ambiguous target with the owner, and reuse an existing
+reporter when the request is an edit.
 
 For a new reporter, turn the request into clear instructions about the topic,
 coverage period, useful sources, and expected report. Research event dates
@@ -25,45 +25,46 @@ daylight-saving changes. Report unknown event dates instead of inventing them.
 
 ## Coverage and reporting history
 
-For recurring news and research prompts, prefer coverage since the end of the
-reporter's last successful report's stated coverage period through the current
-research time. Cover gaps from missed or failed runs. Give each prompt an
-explicit first-report window suited to the assignment, such as the past seven
-days for a weekly news review. Keep coverage windows and research cutoff
-timestamps out of article titles, summaries, and bodies; the worker records
-coverage dates as article metadata. Start the body with the story. Keep dates
-that are part of the story, such as event dates, release dates, and the
-weekend for an activity shortlist. Apply this guidance when creating prompts
-or editing their coverage rules; preserve the owner's explicit time windows
-and unrelated instructions.
+When you create a recurring news or research prompt, or edit one's coverage
+rules, give it this text with a first-report window that suits the assignment:
 
-Use the researched period, not the publication or run-completion time, as the
-boundary. A successful "nothing to publish" result can establish that boundary
-only if its recorded explanation makes the researched period clear. If the
-boundary is uncertain or only a calendar date is available, search an
-overlapping period and remove repeats. Failed runs and pause acknowledgments
-do not establish coverage. The worker interprets these instructions; the
-server does not compute research windows. See the
-[coverage rules](../../../docs/product-design.md#reporting-memory-and-coverage-window).
+> For the first report, cover the past seven days. After that, cover new
+> developments from the end of your last successful report's stated coverage
+> period through the current research time, including gaps from missed or
+> failed runs. Use the researched period, not the publication or run time, as
+> that boundary. When there is nothing to publish, name the period you
+> researched in the reason; an earlier "nothing to publish" result sets the
+> boundary only if its reason makes the period clear. Failed and paused runs
+> never set it. If the boundary is uncertain or only a calendar date, search
+> an overlapping period and remove repeats.
+>
+> Avoid repeating earlier coverage. Revisit a story only for a material new
+> finding, correction, or other development, and explain what changed. A new
+> article about an old finding does not make the finding new.
+>
+> Keep coverage windows and research cutoff timestamps out of titles,
+> summaries, and bodies, and start the body with the story. Keep dates that
+> are part of the story, such as event and release dates.
+
+When a calendar or event window defines the task, such as a previous month's
+book releases, activities for an upcoming weekend, or recaps of assigned
+games, keep that window in place of the first paragraph. For recommendation
+lists, have the reporter consult prior lists and follow the owner's rules
+about repeats. When editing a prompt, preserve the owner's explicit time
+windows and unrelated instructions.
 
 The worker already searches
-[article history](../../../docs/article-history-search.md) before choosing
-stories; assignment wording should say how the beat uses it. Avoid repeating
-prior coverage, but include material new findings, corrections, or other
-developments and explain what changed. New coverage of an old finding does
-not by itself make the finding new. For recommendation lists, consult prior
-lists and follow the owner's rules about repeats.
-
-Keep calendar and event windows when they define the task: a previous month's
-book releases, activities for an upcoming weekend, or recaps of assigned games.
-Use history checks within those rules rather than changing eligibility dates
-or replacing them with a rolling news window.
+[article history](../../../docs/article-history-search.md) and records
+coverage dates as article metadata, so a prompt needs to say only how its beat
+uses history. The worker interprets the window; the server never computes one,
+under the
+[coverage rules](../../../docs/product-design.md#reporting-memory-and-coverage-window).
 
 ## Run the helper
 
-Pass reporter JSON through a private file or stdin, never interpolated into a
-shell command, and keep private requests out of Git. Instruction changes can
-reopen exhausted contractor work under the
+Pass reporter JSON on stdin, such as from a quoted heredoc, or in a private
+file, never interpolated into a shell command, and keep private requests out
+of Git. Instruction changes can reopen exhausted contractor work under the
 [contractor rules](../../../docs/contractor-schedules.md). Deletion cancels
 unstarted work but keeps articles, history, and results from an attempt
 already underway.

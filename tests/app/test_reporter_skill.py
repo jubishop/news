@@ -67,6 +67,9 @@ sys.exit(result.returncode)
         for action in ("list", "show", "create", "update", "pause", "resume", "delete"):
             self.assertRegex(text, rf" {action} [A-Z]")
         self.assertEqual(text.count("(default: "), 4)
+        for usage in ("list [--all]", "show ID", "create --data FILE", "update ID --if-version N --data FILE",
+                      "{pause,resume,delete} ID --if-version N"):
+            self.assertIn("reporters.py [options] " + usage, text)
         for term in ("cadence", "weekdays", "day_of_month", "dates", "stale_version", "outcome_unknown"):
             self.assertIn(term, text)
 
@@ -85,7 +88,8 @@ sys.exit(result.returncode)
         reporter = created["after"]
         self.assertTrue(created["verified"])
         self.assertEqual(reporter["schedule"], {"cadence": "once", "dates": ["2026-10-01", "2026-10-03"]})
-        self.assertEqual(reporter["prompt"], prompt)
+        self.assertNotIn("prompt", reporter)
+        self.assertEqual(self.run_helper("show", reporter["id"])["reporter"]["prompt"], prompt)
         self.assertEqual(reporter["next_date"], "2026-10-01")
         backup = Path(created["backup_path"])
         self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
@@ -103,12 +107,13 @@ sys.exit(result.returncode)
         roster = self.run_helper("list")["reporters"]
         self.assertEqual({row["id"] for row in roster}, {other, reporter["id"]})
         self.assertNotIn("prompt", roster[0])
+        self.assertNotIn(None, roster[0].values())
         page = self.client.get("/newsroom/reporters/" + reporter["id"], headers=self.owner)
         self.assertIn("Add injury updates.", page.get_data(as_text=True))
 
     def test_invalid_and_stale_changes_leave_saved_configuration_intact(self):
-        reporter = self.create()["after"]
-        identity = reporter["id"]
+        identity = self.create()["after"]["id"]
+        reporter = self.run_helper("show", identity)["reporter"]
         failures = [
             ({"dates": ["2026-09-25"]}, "1", "invalid_request"),
             ({"cadence": "daily"}, "1", "invalid_request"),

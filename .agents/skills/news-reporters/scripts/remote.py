@@ -22,6 +22,11 @@ def view(reporters, connection, identity):
     return {key: row[key] for key in fields}
 
 
+def brief(row):
+    """A reporter without its instructions, which show prints, or empty fields."""
+    return {key: value for key, value in row.items() if key != "prompt" and value is not None}
+
+
 def backup_database(database, directory):
     directory = Path(directory)
     directory.mkdir(mode=0o700, exist_ok=True)
@@ -101,7 +106,7 @@ def mutate(request, state):
     if any(after[key] != saved[key] for key in saved if key != "next_date"):
         raise Problem("Saved reporter changed before verification. Read it again before another edit.",
                       409, "verification_changed")
-    return {"action": action, "before": before, "after": after,
+    return {"action": action, "before": brief(before) if before else None, "after": brief(after),
             "backup_path": state["backup_path"], "verified": True}
 
 
@@ -119,9 +124,7 @@ def main():
             if request["action"] == "list":
                 condition = "" if request.get("all") else " WHERE deleted_at IS NULL AND completed_at IS NULL"
                 rows = connection.execute("SELECT id FROM reporters" + condition + " ORDER BY name,id").fetchall()
-                roster = [view(reporters, connection, row["id"]) for row in rows]
-                for row in roster:
-                    del row["prompt"]
+                roster = [brief(view(reporters, connection, row["id"])) for row in rows]
                 print(json.dumps({"reporters": roster}))
                 return 0
             if request["action"] == "show":
