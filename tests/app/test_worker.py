@@ -13,15 +13,17 @@ import signal
 import sys
 import subprocess
 import time
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import urlsplit
 from urllib.request import HTTPHandler, HTTPSHandler
 from urllib.response import addinfourl
 
+from news import worker_claude
 from news.errors import Problem
 from news.worker import run
 from news.worker_claude import validate_result
-from worker_support import ARTICLE, RESULT, WorkerFixture
+from worker_support import ARTICLE, RESULT, WAIT_LIMIT, WorkerFixture
 
 
 class WorkerTests(WorkerFixture):
@@ -332,15 +334,14 @@ class WorkerTests(WorkerFixture):
 
     def test_timeout_kills_claude_and_reports_failure(self):
         self.server.add()
-        # Only the guardian's and the fake's interpreter startups race this deadline.
         timeout = self.settings["attempt_timeout_seconds"] = 1
-        self.fake_config["delay"] = 30
+        self.fake_config.update(delay=30, release_deadline=True)
         started = time.monotonic()
-        self.assertEqual(self.execute(), 1)
-        elapsed = time.monotonic() - started
-        self.assertGreaterEqual(elapsed, 3 * timeout)
-        # Each attempt ends soon after its deadline, long before the fake's delay would.
-        self.assertLess(elapsed, 3 * (timeout + 5))
+        with patch.object(worker_claude, "sys", SimpleNamespace(executable=self.held_python())):
+            self.assertEqual(self.execute(), 1)
+        self.assertGreaterEqual(time.monotonic() - started, 3 * timeout)
+        # Every attempt stopped during the fake's delay, not after it.
+        self.assertEqual(json.loads((self.root / "counts.json").read_text())["active"], 3)
         self.assertEqual(len(self.server.results), 3)
         self.assertTrue(all(r["error"]["code"] == "research_timeout" for r in self.server.results))
         launches = self.launches()
@@ -438,7 +439,7 @@ class WorkerTests(WorkerFixture):
         try:
             (self.root / "supervisor.tmp").write_text(str(crashed.pid))
             (self.root / "supervisor.tmp").replace(self.root / "supervisor.pid")
-            crashed.communicate(timeout=10)
+            crashed.communicate(timeout=WAIT_LIMIT)
         finally:
             if crashed.poll() is None:
                 crashed.kill()
@@ -447,7 +448,7 @@ class WorkerTests(WorkerFixture):
         self.assertEqual(self.server.results, [])
         self.fake_config["kill_supervisor"] = False
         # Wait for the inherited process lock to close after research exits.
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT_LIMIT
         with (self.root / "state/worker.lock").open("a") as lock:
             while True:
                 try:
@@ -465,20 +466,26 @@ class WorkerTests(WorkerFixture):
 
     def test_orphaned_research_and_descendants_stop_before_restart(self):
         self.server.add()
-        self.settings["attempt_timeout_seconds"] = 2
-        self.fake_config.update(delay=30, descendant=True)
+        # The research outlasts WAIT_LIMIT, so only its guardian can stop it in time.
+        self.fake_config.update(delay=600, descendant=True)
         (self.root / "fake.json").write_text(json.dumps(self.fake_config))
         config = self.root / "worker.json"
-        config.write_text(json.dumps(self.settings))
+        config.write_text(json.dumps(self.settings | {"attempt_timeout_seconds": 1}))
         config.chmod(0o600)
+        code = '''
+import sys, types
+from news import worker, worker_claude
+worker_claude.sys = types.SimpleNamespace(executable=sys.argv.pop(1))
+sys.exit(worker.main())
+'''
         supervisor = subprocess.Popen(
-            [sys.executable, "-B", "-m", "news.worker", "--config", str(config)],
+            [sys.executable, "-B", "-c", code, self.held_python(), "--config", str(config)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         pids = []
         try:
             ready = self.root / "research-pids.json"
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + WAIT_LIMIT
             while not ready.exists():
                 self.assertIsNone(supervisor.poll())
                 self.assertLess(time.monotonic(), deadline)
@@ -487,6 +494,20 @@ class WorkerTests(WorkerFixture):
             supervisor.kill()
             supervisor.communicate(timeout=5)
             self.assertEqual(supervisor.returncode, -signal.SIGKILL)
+
+            def running(pid):
+                try:
+                    state = subprocess.run(
+                        ["ps", "-o", "stat=", "-p", str(pid)],
+                        capture_output=True, text=True, timeout=WAIT_LIMIT,
+                    ).stdout.strip()
+                except subprocess.TimeoutExpired:
+                    self.fail(f"ps timed out while checking PID {pid}")
+                return bool(state) and not state.startswith("Z")
+
+            # Give a guardian that wrongly stops with its supervisor, not at the deadline, time to do so.
+            time.sleep(.5)
+            self.assertTrue(all(running(pid) for pid in pids), "Orphaned research stopped before its deadline")
             pending = self.root / "state/pending/run0.json"
             original = pending.read_bytes()
             request_count = len(self.server.requests)
@@ -494,17 +515,8 @@ class WorkerTests(WorkerFixture):
             self.assertEqual(len(self.server.requests), request_count)
             self.assertEqual(len(self.server.claims), 1)
 
-            def running(pid):
-                try:
-                    state = subprocess.run(
-                        ["ps", "-o", "stat=", "-p", str(pid)],
-                        capture_output=True, text=True, timeout=1,
-                    ).stdout.strip()
-                except subprocess.TimeoutExpired:
-                    self.fail(f"ps timed out while checking PID {pid}")
-                return bool(state) and not state.startswith("Z")
-
-            deadline = time.monotonic() + self.settings["attempt_timeout_seconds"] + .5
+            self.release_deadlines()
+            deadline = time.monotonic() + WAIT_LIMIT
             while any(running(pid) for pid in pids) and time.monotonic() < deadline:
                 time.sleep(.02)
             self.assertFalse(any(running(pid) for pid in pids), "Orphaned research outlived its deadline")
@@ -711,7 +723,7 @@ class WorkerTests(WorkerFixture):
         config.write_text(json.dumps(self.settings))
         config.chmod(0o600)
         result = subprocess.run([sys.executable, "-B", "-m", "news.worker", "--config", str(config), "--prepare-history"],
-                                capture_output=True, text=True, timeout=10)
+                                capture_output=True, text=True, timeout=WAIT_LIMIT)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("1 articles. No jobs claimed", result.stdout)
         self.assertEqual(self.captures(), [])
@@ -724,7 +736,7 @@ class WorkerTests(WorkerFixture):
         config.chmod(0o600)
         (self.root / "fake.json").write_text(json.dumps(self.fake_config))
         return subprocess.run([sys.executable, "-B", "-m", "news.worker", "--config", str(config), "--retry-failed"],
-                              capture_output=True, text=True, timeout=30)
+                              capture_output=True, text=True, timeout=WAIT_LIMIT)
 
     def test_retry_failed_reopens_failures_then_researches_them_immediately(self):
         self.server.add(0)

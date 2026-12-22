@@ -14,7 +14,7 @@ from unittest.mock import patch
 from news.worker_history import History
 from news.worker_io import WorkerError
 from history_support import Archive, fake_qmd
-from worker_support import ARTICLE
+from worker_support import ARTICLE, WAIT_LIMIT
 
 
 class HistoryTests(unittest.TestCase):
@@ -368,7 +368,7 @@ class HistoryTests(unittest.TestCase):
         self.assert_process_stopped(pid)
 
     def assert_process_stopped(self, pid):
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT_LIMIT
         while time.monotonic() < deadline:
             try:
                 os.kill(pid, 0)
@@ -393,7 +393,7 @@ time.sleep(30)
 '''
         process = subprocess.Popen([sys.executable, "-B", "-c", code, str(fixture)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: process.poll() is None and process.kill())
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT_LIMIT
         while not Path(str(fixture) + ".ready").exists():
             self.assertIsNone(process.poll())
             self.assertLess(time.monotonic(), deadline)

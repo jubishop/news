@@ -24,6 +24,9 @@ ARTICLE = {
     "sources": [{"title": "Primary source", "url": "https://example.com/story"}],
 }
 RESULT = {"outcome": "published", "articles": [ARTICLE], "reason": "", "error": None}
+# Seconds to wait for other processes to start or act, which can take tens of seconds on a loaded machine.
+# Only a failing test waits this long.
+WAIT_LIMIT = 120
 
 
 class Newsroom:
@@ -163,10 +166,10 @@ class WorkerFixture(unittest.TestCase):
         self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown)
         self.fake = self.root / "claude"
-        self.fake.write_text(f"#!{sys.executable}\n" + '''
+        self.fake.write_text(f"#!{sys.executable}\nWAIT_LIMIT = {WAIT_LIMIT}\n" + '''
 import os, sys
 if "--print" in sys.argv:
-    # Record each research launch first, so tests that race a deadline wait on interpreter startup alone.
+    # Record each research launch first, whatever becomes of it.
     os.close(os.open(os.path.join(os.path.dirname(__file__), "started-" + str(os.getpid())), os.O_WRONLY | os.O_CREAT))
 import fcntl, json, pathlib, re, signal, subprocess, time, urllib.request
 root = pathlib.Path(__file__).parent
@@ -212,7 +215,7 @@ if config.get("kill_supervisor"):
     os.kill(int((root / "supervisor.pid").read_text()), signal.SIGKILL)
     sys.exit(0)
 if config.get("descendant"):
-    descendant = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"])
+    descendant = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"])
     (root / "research-pids.tmp").write_text(json.dumps([os.getpid(), descendant.pid]))
     (root / "research-pids.tmp").replace(root / "research-pids.json")
 with (root / "counts.lock").open("a") as lock:
@@ -221,7 +224,7 @@ with (root / "counts.lock").open("a") as lock:
     state["active"] += 1
     state["peak"] = max(state["peak"], state["active"])
     (root / "counts.json").write_text(json.dumps(state))
-deadline = time.monotonic() + 5
+deadline = time.monotonic() + WAIT_LIMIT
 while True:
     with (root / "counts.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -231,6 +234,8 @@ while True:
     if time.monotonic() > deadline:
         sys.exit(2)
     time.sleep(.01)
+if config.get("release_deadline"):
+    (root / ("held-" + str(os.getppid()))).unlink()
 time.sleep(config.get("delay", 0))
 with (root / "counts.lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -261,6 +266,30 @@ print(json.dumps(final))
     def execute(self):
         (self.root / "fake.json").write_text(json.dumps(self.fake_config))
         return run(self.settings)
+
+    def held_python(self):
+        """Write a stand-in for sys.executable that starts guardians with their clocks held at zero.
+
+        Process startup then can't use up an attempt's deadline, however slow it is. A guardian's clock turns
+        real once its held-<pid> file is gone: the fake removes it with release_deadline, a test with
+        release_deadlines(), and cleanup with the whole folder, so a failed test leaves no guardian waiting.
+        """
+        path = self.root / "held-python"
+        path.write_text(f"#!{sys.executable}\n" + '''
+import os, pathlib, runpy, subprocess, sys, time  # Imported first, subprocess keeps the real clock.
+held = pathlib.Path(__file__).with_name("held-" + str(os.getpid()))
+held.touch()
+monotonic = time.monotonic
+time.monotonic = lambda: 0 if held.exists() else monotonic()
+del sys.argv[:2]  # This script and -B, leaving the guardian's own script and arguments.
+runpy.run_path(sys.argv[0], run_name="__main__")
+''')
+        path.chmod(0o700)
+        return str(path)
+
+    def release_deadlines(self):
+        for held in self.root.glob("held-[0-9]*"):
+            held.unlink()
 
     def captures(self):
         return [json.loads(p.read_text()) for p in self.root.glob("capture-*.json")]
