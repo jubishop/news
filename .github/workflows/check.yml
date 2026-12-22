@@ -88,7 +88,7 @@ jobs:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           audience: ${{ secrets.TS_AUDIENCE }}
           tags: tag:ci
-          ping: 100.91.85.40
+          ping: ${{ vars.NEWS_DEPLOY_HOST }}
       - name: Install deploy identity
         env:
           DEPLOY_KEY: ${{ secrets.NEWS_DEPLOY_SSH_KEY }}

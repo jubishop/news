@@ -712,7 +712,9 @@ owner's existing Hetzner VPS, alongside the other services for `jubishop.com`.
 The VPS has limited compute and memory. The design must fit this shared host.
 The [worker location decision](reporting-worker.md#worker-location)
 allows reporting to run on a separate machine; the website and database stay
-on the VPS.
+on the VPS. On December 21, 2026 the owner moved News and the other
+applications, except trading, to a second VPS, so that trading has the Hetzner
+one to itself.
 
 This is the owner's stated deployment plan. The existing infrastructure in
 `~/projects/vps-infra` and deployed projects under `~/projects` are the local

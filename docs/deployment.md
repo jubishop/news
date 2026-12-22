@@ -218,7 +218,7 @@ Create the GitHub environment `production`, with a custom branch rule for
 | Secret | `NEWS_DEPLOY_KNOWN_HOSTS` | VPS SSH host key for its tailnet address, obtained through an already trusted connection. |
 | Secret | `TS_OAUTH_CLIENT_ID` | The federated identity's client ID. |
 | Secret | `TS_AUDIENCE` | The federated identity's audience. |
-| Variable | `NEWS_DEPLOY_HOST` | The shared VPS's tailnet address. |
+| Variable | `NEWS_DEPLOY_HOST` | The VPS's tailnet address, which the job pings and deploys to. |
 
 Do not use an unchecked `ssh-keyscan` result or disable host verification.
 Application, Resend, and R2 credentials remain in `/etc/news` on the VPS.

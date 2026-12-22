@@ -6,32 +6,29 @@ type: reference
 
 # Production hosting
 
-News uses the shared `bishop` VPS at `5.78.193.133`, with the public hostname
-`news.jubishop.com`. These provisioning facts were verified September 25, 2026.
-Since October 15, 2026, the VPS answers SSH only on its tailnet address,
-`100.91.85.40`; see vps-infra `docs/tailscale.md`.
+News runs on `knight`, the VPS it shares with the owner's other applications
+except trading, with the public hostname `news.jubishop.com`. It moved there
+from `bishop` on December 21, 2026; vps-infra `docs/server-split.md` has the
+decision, and its `memory/vps.md` the server. The VPS answers SSH only on its
+tailnet address, `100.69.244.56`; see vps-infra `docs/tailscale.md`.
 Use the [deployment guide](../docs/deployment.md) for release behavior and the
 [operations guide](../docs/server-operations.md) for backup and recovery commands.
 Track remaining production work in GitHub Issues.
 
 ## Host and Cloudflare boundaries
 
-- News runs as the `news` system user on loopback port 3070. Caddy forwards
-  the News hostname to that port. Preserve the other applications on this host.
-- Since October 9, 2026 (Pacific), News runs on the shared runtime
-  `/opt/python/current/bin/python3`, then CPython 3.14.8. Release 26ce865 was
-  the first built from it, and `news-rebuild-environment` then moved it to
-  `.venv-3.14.8`. The runtime updates automatically; it was 3.15.2 on
-  November 24, 2026. News is registered in the host's `/etc/python-update.json`,
-  as confirmed that day. Ubuntu's `/usr/bin/python3` remains 3.12.3.
+- News runs as the `news` system user, which Ubuntu itself provides, on
+  loopback port 3070. Caddy forwards the News hostname to that port. Preserve
+  the other applications on this host.
+- News runs on the shared runtime `/opt/python/current/bin/python3`, which
+  updates automatically, and is registered in the host's
+  `/etc/python-update.json`. Ubuntu's `/usr/bin/python3` remains 3.12.3.
   See the [runtime procedure](../docs/server-operations.md#production-python).
-- The retired dedicated CPython 3.14.7 under `/opt/news/python`, with
-  `/opt/news/python3.14` and uv in `/opt/news/tools`, was removed on
-  October 9, 2026 (Pacific). Release 72b25c9's deployment first pruned the
-  older releases whose environments used it.
 - The DNS A record is proxied through Cloudflare. The origin certificate and
   private key are `/etc/caddy/certs/news.pem` and `news.key`, owned by
-  `root:caddy`, mode 0640. The certificate covers only `news.jubishop.com`.
+  `root:caddy`, mode 0640. The certificate covers only `news.jubishop.com`, and
+  its key exists only there: replace a lost one with a new certificate, as
+  vps-infra `docs/caddy.md#origin-certificates` describes.
 - Cloudflare's **News strict origin TLS** configuration rule applies strict
   certificate validation only to that hostname. The shared zone uses Full TLS
   for other applications. Do not change the whole zone to strict without
@@ -85,8 +82,7 @@ The owner's Mac keeps mode-0600 recovery files under the mode-0700 directory
 | `restic-password` | Standalone copy of the stable backup encryption password. |
 | `app-secret` | Stable application session secret. |
 | `deploy_ed25519` | Dedicated restricted deployment SSH key. |
-| `known_hosts` | Pinned VPS SSH host key. |
-| `news.key` and `news.pem` | Origin TLS recovery files. |
+| `known_hosts` | Pinned VPS SSH host key for its tailnet address. |
 
 Keep these paths private and out of Git. Update the relevant copies together
 when rotating credentials, except `app.env`'s `RESEND_API_KEY` and
@@ -125,7 +121,6 @@ release's installer as root.
 The owner installs the receiver and kit with `bin/install-deploy-kit`,
 separately from application releases. The selected release is
 `/opt/news/current`; its `REVISION` file records the deployed commit. The
-receiver uses the shared Python runtime. The old receiver backups that
-once sat in `/opt/news/receiver-backups` are gone (checked November 24, 2026);
-`ops/receive-release` and the deploy kit in Git are the recovery source.
+receiver uses the shared Python runtime. `ops/receive-release` and the deploy
+kit in Git are the recovery source.
 Keep provider credentials out of GitHub deployment logs and release archives.

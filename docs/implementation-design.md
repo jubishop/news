@@ -160,8 +160,8 @@ records runtime, validation, and rollout steps.
 ## Existing deployment context
 
 The [hosting decision](product-design.md#hosting-constraint) puts News at
-`news.jubishop.com` on the existing shared Hetzner VPS. Current capacity can
-grow; it is not a permanent product limit.
+`news.jubishop.com` on a VPS shared with other applications. Current capacity
+can grow; it is not a permanent product limit.
 
 Reviewed on September 24, 2026:
 

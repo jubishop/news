@@ -40,7 +40,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     if sys.version_info < (3, 14):
         parser.error("News reporter administration requires Python 3.14 or later.")
-    parser.add_argument("--host", default="root@100.91.85.40", help="SSH destination (default: %(default)s)")
+    parser.add_argument("--host", default="root@100.69.244.56", help="SSH destination (default: %(default)s)")
     parser.add_argument("--release", default="/opt/news/current",
                         help="deployed release directory (default: %(default)s)")
     parser.add_argument("--database", default="/var/lib/news/news.sqlite3", help="(default: %(default)s)")
