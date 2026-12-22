@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -55,7 +56,9 @@ esac
     def install_worker(self, checkout):
         agent = self.home / "Library/LaunchAgents" / f"{LABEL}.plist"
         agent.parent.mkdir(parents=True, exist_ok=True)
-        agent.write_bytes(definition(self.config, checkout, self.state))
+        with patch.dict(os.environ, {"HOME": str(self.home)}):
+            agent.write_bytes(definition(self.config, checkout, self.state))
+        return plistlib.loads(agent.read_bytes())["ProgramArguments"]
 
     def hold_lock(self, path=None):
         path = path or self.state / "worker.lock"
@@ -76,7 +79,17 @@ esac
         self.assertTrue((self.checkout / ".venv/bin/python").is_file())
 
     def test_refuses_while_a_batch_runs_from_this_checkout_and_rebuilds_once_it_ends(self):
-        self.install_worker(self.checkout)
+        self.assertEqual(self.install_worker(self.checkout)[0], "/bin/sh")
+        self.assert_refused_until_the_batch_ends()
+
+    def test_refuses_while_a_batch_started_through_the_job_launcher_runs(self):
+        launcher = self.home / ".local/bin/job-launcher"
+        launcher.parent.mkdir(parents=True)
+        launcher.touch(mode=0o755)
+        self.assertEqual(self.install_worker(self.checkout)[:2], [str(launcher), "--exec"])
+        self.assert_refused_until_the_batch_ends()
+
+    def assert_refused_until_the_batch_ends(self):
         lock = self.hold_lock()
         result = self.setup()
         self.assertNotEqual(result.returncode, 0)
