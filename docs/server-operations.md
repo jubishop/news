@@ -103,7 +103,10 @@ active environment unchanged. The command takes the deployment lock, waiting up
 to 20 minutes for a running release. Restart `news` to use the new environment;
 timer services use it on their next run.
 
-Register News in the host's `/etc/python-update.json` `apps` list:
+Register News in the `apps` list of vps-infra's `python-update.json` for the
+host, and install it, as vps-infra's
+[server settings](https://github.com/jubishop/vps-infra/blob/main/docs/development-workflow.md#server-settings)
+describes:
 
 ```json
 {"name": "news", "rebuild": "/usr/local/sbin/news-rebuild-environment", "units": ["news"], "urls": ["http://127.0.0.1:3070/health"]}
