@@ -256,8 +256,9 @@ After 23 hours of uncertain delivery, automated retries stop to avoid sending
 a duplicate beyond the provider's idempotency window. The newsroom displays a
 reconciliation notice. Check the stored incident ID and provider delivery log;
 record a confirmed receipt or resolve the incident with a documented operator
-DB update. Do not simply clear the first-attempt timestamp when delivery is
-unknown. Missing credentials disable delivery, so check configuration at rollout.
+DB update, after a [snapshot](#snapshot-before-a-hand-fix). Do not simply
+clear the first-attempt timestamp when delivery is unknown. Missing
+credentials disable delivery, so check configuration at rollout.
 
 The [daily newsletter](product-design.md#daily-newsletter) goes out on the
 first pass after that Pacific day's worker check-in once no run due on or
@@ -318,3 +319,41 @@ lose newer data. Restore the prior release link as well. One local checkpoint
 is overwritten by the next release; encrypted R2 history provides off-host
 recovery. Deleting an article removes live content after 30 days, but content
 inside old backups remains until retention removes those snapshots.
+
+### Snapshot before a hand fix
+
+Before changing production data by hand, save the database to
+`/var/lib/news-backup/before-hand-fix.sqlite3`, as root on the VPS. News can
+stay running:
+
+```sh
+runuser -u news -- /opt/python/current/bin/python3 -I - <<'PY'
+from contextlib import closing
+import os
+import sqlite3
+os.umask(0o077)
+target = '/var/lib/news-backup/before-hand-fix.sqlite3'
+partial = target + '.partial'
+if os.path.lexists(partial):
+    os.unlink(partial)
+with closing(sqlite3.connect('file:/var/lib/news/news.sqlite3?mode=ro', uri=True)) as source:
+    with closing(sqlite3.connect(partial)) as copy:
+        source.backup(copy)
+        copy.execute('PRAGMA journal_mode=DELETE')  # One file, without -wal or -shm.
+        if copy.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+            raise SystemExit('The snapshot failed its integrity check.')
+os.replace(partial, target)
+PY
+```
+
+Each hand fix overwrites the previous copy, so verify one fix before starting
+another. Never save a copy under another name: nothing would remove it, and it
+would keep deleted articles past the 30-day Trash. The encrypted R2 snapshots
+hold older states. To undo a fix, copy the affected rows back, or restore the
+whole file by the recovery procedure above, which loses every later write.
+
+Reporter changes made with the
+[reporter helper](../.agents/skills/news-reporters/SKILL.md) need no such copy:
+it overwrites its own,
+`/var/lib/news/reporter-backups/reporters-before-change.sqlite3`, before each
+change.
