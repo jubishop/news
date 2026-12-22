@@ -6,8 +6,7 @@ status: draft
 
 This document develops the [concept](concept.md) into requirements for the
 first useful version of News. Accepted decisions are recorded below. Open
-questions remain proposals, not approved requirements. No application is
-implemented yet.
+questions remain proposals, not approved requirements.
 
 The [implementation design](implementation-design.md) records the deployment
 context and develops the technical approach. The
