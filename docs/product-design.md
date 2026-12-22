@@ -732,19 +732,14 @@ to resize the server or move an application now.
 
 ## Open design questions
 
-The main server product choices are now recorded, including 30-day Trash and
-the newsroom restore action. No further owner decision is currently required
-to begin server implementation.
-
-Engineering work before and during server implementation includes completing
-field limits, Markdown rendering, archive search, retry and claim timing,
-retained operational history, and deployment configuration. The
+Server v1 and the reporting worker are implemented. The
 [server contract](server-contract.md),
 [acceptance cases](implementation-design.md#proposed-server-acceptance-approach),
-and [backup policy](backups.md) define the current requirements. These details
-do not reopen accepted scheduling, authentication, article-format, or coverage
-decisions.
+and [backup policy](backups.md) define the server's current requirements. The
+[worker design](reporting-worker.md) and
+[worker operations](worker-operations.md) record the worker's research tools
+and shared writing guidance. These details do not reopen accepted scheduling,
+authentication, article-format, or coverage decisions.
 
-The later worker phase still needs research tools, source-quality rules,
-editorial defaults where prompts are silent, and reporting-quality evaluation.
-Those choices must not block the server-first sequence.
+Evaluating the current model's reporting quality remains open, as do the
+details that individual decisions above leave open.
