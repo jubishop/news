@@ -468,7 +468,7 @@ class WorkerTests(WorkerFixture):
 
     def test_orphaned_research_and_descendants_stop_before_restart(self):
         self.server.add()
-        # The research outlasts WAIT_LIMIT, so only its guardian can stop it in time.
+        # The research outlasts STOP_LIMIT, so only its guardian can stop it in time.
         self.fake_config.update(delay=600, descendant=True)
         (self.root / "fake.json").write_text(json.dumps(self.fake_config))
         config = self.root / "worker.json"
