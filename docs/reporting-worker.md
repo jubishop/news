@@ -473,8 +473,9 @@ deadline alone as cancellation of work already underway.
 These engineering requirements implement the agreed worker boundary and
 the accepted start and recovery behavior above.
 
-- Claim a run atomically and issue an expiring claim token. Only the current
-  claimant may complete it. A worker can renew the claim while it works.
+- Claim a run atomically with a worker-generated ownership token and an expiry
+  time. Only the current claimant may complete it. A worker can renew the claim
+  while it works.
 - Give each scheduled occurrence a stable run ID, so polling or retrying a
   request cannot create duplicate scheduled work.
 - Record the prompt used for the run. Subsequent prompt edits must not change
@@ -498,7 +499,7 @@ the accepted start and recovery behavior above.
 - Make repeat submissions safe. A lost response must not cause duplicate
   articles, and a stale claim must not overwrite a newer attempt's result.
 - Report errors explicitly and use the accepted bounded retry and email policy.
-  The server must also recover claims abandoned by a disconnected worker.
+  The server must also let a returning worker replace the attempt it abandoned.
 - Follow the accepted [contractor recovery rule](product-design.md#recurring-reporters-and-one-time-contractors).
   An exhausted assignment remains failed until changed instructions or an
   [explicit retry](server-contract.md#explicit-retries) authorize a new retry

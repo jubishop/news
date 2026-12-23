@@ -51,12 +51,7 @@ repository, the Project Starter foundation, and this rough idea document.
 The purpose is to establish a place to iterate without settling implementation
 or design details in the initial setup.
 
-## Questions for later
+## Open questions
 
-- What instructions, sources, and tools does each reporter use?
-- How should articles cite sources, handle new developments, and avoid repeats?
-- How should schedules, failed runs, and reporting costs be managed?
-- Which reporting tools and execution approach fit the selected application stack?
-
-These are open design questions. Use GitHub Issues when a question becomes
-actionable work.
+The [product design](product-design.md#open-design-questions) names what remains
+open. Use GitHub Issues when a question becomes actionable work.

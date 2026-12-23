@@ -6,8 +6,7 @@ status: draft
 
 This page records the accepted backup policy for News. Server backup commands
 are implemented; see [operations](server-operations.md#backups-and-recovery)
-for timers, restore procedures, and rollout verification. Production deployment
-is a separate step after review.
+for timers, restore procedures, and rollout verification.
 
 ## Accepted policy
 
@@ -52,7 +51,8 @@ nor this warning imposes a hard spending cap.
   restored data. Never restore a test over the running database.
 
 These requirements are implemented in the server commands and systemd units.
-Account provisioning and real delivery verification remain rollout steps.
+The [production hosting reference](../memory/production-hosting.md) records the
+provisioned bucket and credentials.
 Backups and warnings run on the VPS independently of the AI worker.
 
 ## Cost boundary

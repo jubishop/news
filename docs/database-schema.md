@@ -257,7 +257,7 @@ check the current row in a transaction so they cannot race into resurrection.
 | `id`, `worker_id` | Record identity and authenticated logical worker. |
 | `request_id` | Client-generated ID for safely retrying the discovery request. |
 | `received_at` | Server receipt time. |
-| `checkin_date` | Pacific calendar date of that receipt. |
+| `reporting_date` | Pacific calendar date of that receipt. |
 
 Make `(worker_id, request_id)` unique. A retried request reuses its check-in;
 assignment discovery can still return the current eligible work. A check-in
