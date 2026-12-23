@@ -24,9 +24,16 @@ ARTICLE = {
     "sources": [{"title": "Primary source", "url": "https://example.com/story"}],
 }
 RESULT = {"outcome": "published", "articles": [ARTICLE], "reason": "", "error": None}
-# Seconds to wait for other processes to start or act. A batch starts 14 interpreters in turn before its first
-# research runs, and each can take many seconds on a loaded machine. Only a failing test waits this long.
+# Only failing tests wait as long as these limits. One regression can run out several waits, and the whole suite must
+# still finish and print its tracebacks within the check job's time limit in .github/workflows/check.yml.
+# Seconds to wait for a batch to start and act. It starts 14 interpreters in turn before its first research runs, and
+# each can take many seconds on a loaded machine.
 WAIT_LIMIT = 300
+# Seconds for a batch's other jobs to join the first one's research. Each starts only two more interpreters, at the
+# same time as the rest.
+PEAK_LIMIT = 120
+# Seconds for running processes to stop. No interpreter starts, but a search process gets 5 seconds before SIGKILL.
+STOP_LIMIT = 30
 
 
 class Newsroom:
@@ -166,7 +173,7 @@ class WorkerFixture(unittest.TestCase):
         self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown)
         self.fake = self.root / "claude"
-        self.fake.write_text(f"#!{sys.executable}\nWAIT_LIMIT = {WAIT_LIMIT}\n" + '''
+        self.fake.write_text(f"#!{sys.executable}\nPEAK_LIMIT = {PEAK_LIMIT}\n" + '''
 import os, sys
 if "--print" in sys.argv:
     # Record each research launch first, whatever becomes of it.
@@ -224,15 +231,18 @@ with (root / "counts.lock").open("a") as lock:
     state["active"] += 1
     state["peak"] = max(state["peak"], state["active"])
     (root / "counts.json").write_text(json.dumps(state))
-deadline = time.monotonic() + WAIT_LIMIT
+deadline = time.monotonic() + PEAK_LIMIT
 while True:
     with (root / "counts.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         peak = json.loads((root / "counts.json").read_text())["peak"]
+    # Once one run gives up, every other run and retry fails at once instead of waiting in turn.
+    if (root / "peak-missed").exists():
+        sys.exit(2)
     if peak >= config.get("wait_for_peak", 0):
         break
     if time.monotonic() > deadline:
-        sys.exit(2)
+        (root / "peak-missed").touch()
     time.sleep(.01)
 if config.get("release_deadline"):
     (root / ("held-" + str(os.getppid()))).unlink()

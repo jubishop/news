@@ -23,7 +23,7 @@ from news import worker_claude
 from news.errors import Problem
 from news.worker import run
 from news.worker_claude import validate_result
-from worker_support import ARTICLE, RESULT, WAIT_LIMIT, WorkerFixture
+from worker_support import ARTICLE, RESULT, STOP_LIMIT, WAIT_LIMIT, WorkerFixture
 
 
 class WorkerTests(WorkerFixture):
@@ -155,7 +155,9 @@ class WorkerTests(WorkerFixture):
             self.server.add(number)
         self.fake_config["delay"] = .05
         self.fake_config["wait_for_peak"] = 8
-        self.assertEqual(self.execute(), 0)
+        status = self.execute()
+        self.assertFalse((self.root / "peak-missed").exists(), "Eight jobs never researched at the same time")
+        self.assertEqual(status, 0)
         self.assertEqual(json.loads((self.root / "counts.json").read_text())["peak"], 8)
         self.assertEqual(len(self.server.results), 10)
         assignments = [json.loads(c["prompt"].split("Assignment JSON:\n", 1)[1]) for c in self.captures()]
@@ -448,7 +450,7 @@ class WorkerTests(WorkerFixture):
         self.assertEqual(self.server.results, [])
         self.fake_config["kill_supervisor"] = False
         # Wait for the inherited process lock to close after research exits.
-        deadline = time.monotonic() + WAIT_LIMIT
+        deadline = time.monotonic() + STOP_LIMIT
         with (self.root / "state/worker.lock").open("a") as lock:
             while True:
                 try:
@@ -516,7 +518,7 @@ sys.exit(worker.main())
             self.assertEqual(len(self.server.claims), 1)
 
             self.release_deadlines()
-            deadline = time.monotonic() + WAIT_LIMIT
+            deadline = time.monotonic() + STOP_LIMIT
             while any(running(pid) for pid in pids) and time.monotonic() < deadline:
                 time.sleep(.02)
             self.assertFalse(any(running(pid) for pid in pids), "Orphaned research outlived its deadline")

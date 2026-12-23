@@ -14,7 +14,7 @@ from unittest.mock import patch
 from news.worker_history import History
 from news.worker_io import WorkerError
 from history_support import Archive, fake_qmd
-from worker_support import ARTICLE, WAIT_LIMIT
+from worker_support import ARTICLE, STOP_LIMIT, WAIT_LIMIT
 
 
 class HistoryTests(unittest.TestCase):
@@ -368,7 +368,7 @@ class HistoryTests(unittest.TestCase):
         self.assert_process_stopped(pid)
 
     def assert_process_stopped(self, pid):
-        deadline = time.monotonic() + WAIT_LIMIT
+        deadline = time.monotonic() + STOP_LIMIT
         while time.monotonic() < deadline:
             try:
                 os.kill(pid, 0)
