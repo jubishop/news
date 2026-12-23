@@ -34,9 +34,10 @@ that the newsroom should be restricted; no further reason was stated. This
 keeps editorial control with the owner while articles remain publicly readable.
 
 The [access design](implementation-design.md#access-boundary) selects Cloudflare
-Access for owner sign-in and separate worker credentials. Exact credential
-and deployment configuration remain implementation work. Public reading does
-not imply anonymous API access.
+Access for owner sign-in and separate worker credentials.
+[Server operations](server-operations.md#provisioning-prerequisites) and the
+[deployment setup](deployment.md#one-time-setup) record the credential and
+deployment configuration. Public reading does not imply anonymous API access.
 
 ### Automatic publication
 
@@ -46,8 +47,10 @@ to edit or correct published articles.
 
 The owner wants to read the output without reviewing or changing it after
 publication. Direction happens through reporter configuration. The tradeoff
-is that the owner does not check each article before it appears. Automated
-publication requirements and handling of reporting errors remain open.
+is that the owner does not check each article before it appears. The
+[server contract](server-contract.md#article-payload) defines the checks an
+article must pass to be published, and
+[failed runs](#failed-runs-and-notifications) covers reporting errors.
 
 The [prompt-editing workflow](#editorial-guidance-through-prompt-edits) lets
 the owner direct future reporting after reviewing prior output. Manual
@@ -71,8 +74,10 @@ reporter creation or editing.
 The owner's reason is that the worker
 [checks for work once a day](reporting-worker.md#daily-work-discovery), so a
 newsroom request would not cause immediate execution. The tradeoff is that
-extra runs require access to the worker's machine. The specific worker-side
-command and its API interaction remain part of the later worker design.
+extra runs require access to the worker's machine.
+[Worker operations](worker-operations.md#retrying-failed-runs) records the
+worker-side command, and the [server contract](server-contract.md#explicit-retries)
+its API operation.
 
 Accepted on October 14, 2026: a failed run can be retried explicitly, both
 from the newsroom and with one command on the worker's Mac. Only the
@@ -294,9 +299,9 @@ memory and archive search remain part of reporting; they serve a different
 purpose from editorial guidance.
 
 Retain the exact prompt used for each run so later edits do not obscure the
-instructions that produced an older article. Prompt snapshot details remain
-open. The shared-model decision below removes the earlier model-recording
-requirement.
+instructions that produced an older article. The
+[run attempt record](database-schema.md#3-run-attempts) holds that snapshot. The
+shared-model decision below removes the earlier model-recording requirement.
 
 This replaces the earlier decision on September 24, 2026 to add a dedicated
 article feedback workflow. The ability to review prior articles and change
@@ -389,7 +394,9 @@ takes. There is no fixed one-article-per-run rule.
 The user selected assignment-controlled output; their reason was not stated.
 It supports both recurring roundups and focused one-time research. The
 tradeoff is that the reporting and storage interfaces must support multiple
-articles from one run. Default behavior for an unspecified format remains open.
+articles from one run. When an assignment does not specify a format, the
+[shared writing guidance](worker-operations.md#shared-article-writing-guidance)
+applies.
 
 ### Best-effort assignments
 
@@ -444,9 +451,10 @@ regularly. The tradeoff is an email integration and delivery state in addition
 to the reporting workflow. An unresolved reporting failure remains visible
 even if its alert cannot be delivered.
 
-Retry count, retryable error types, delay between attempts, email delivery
-retries, and the behavior of later scheduled runs remain implementation
-decisions. Retries must not generate duplicate published articles or multiple
+The server contract defines [attempts and retry delays](server-contract.md#daily-discovery-and-claims)
+and the behavior of [later scheduled runs](server-contract.md#calendar-pause-and-deletion-behavior).
+Server operations defines [email delivery retries](server-operations.md#monitoring-and-email).
+Retries must not generate duplicate published articles or multiple
 logical failure alerts for the same run. The
 [email delivery design](implementation-design.md#email-delivery) selects Resend
 with separate News credentials and a deployment-configured recipient.
@@ -553,8 +561,10 @@ The owner explicitly preferred a single body and agreed to the recommended
 format; no further reason was stated. This supports headings, lists, tables,
 and links without requiring a separate schema for every assignment type. The
 tradeoff is that individual roundup entries cannot be queried or rearranged as
-structured items without interpreting or changing the body. Exact source
-fields, validation limits, rendering rules, and caching remain to be specified.
+structured items without interpreting or changing the body. The server contract
+defines the [source fields and validation limits](server-contract.md#article-payload),
+[rendering rules](server-contract.md#inline-images), and
+[response caching](server-contract.md#access-boundaries).
 
 ### Independent article lifecycle
 
@@ -586,7 +596,8 @@ metadata, and any derived search content from the live database. Retain the
 minimal run and submission receipt needed to prevent a worker retry from
 recreating it. Backup copies expire through the normal
 [backup retention policy](backups.md); external image hosts are unaffected.
-Retired reporter and run-history retention remains an engineering detail.
+The [server contract](server-contract.md#records-and-transactions) defines
+retention of retired reporters and run history.
 
 ### Reporter removal and stable identity
 
@@ -637,8 +648,8 @@ acknowledged without creating duplicate articles or false alerts.
 The owner accepted rejection in addition to notification; no further reason
 was stated. This prevents unintended publication while making the faulty
 worker behavior visible. The tradeoff is that the rejected content does not
-enter the reading feed. Detailed run validation and expiration rules remain
-to be specified.
+enter the reading feed. The [server contract](server-contract.md#daily-discovery-and-claims)
+defines run validation and expiration.
 
 ### Research sources
 
@@ -649,8 +660,10 @@ sources. Both open research and source-restricted assignments are supported.
 The user accepted this default; their reason was not stated. It allows broad
 discovery while preserving control for assignments that need specific sources.
 Preferred sources guide research without excluding other sources. A strict
-source restriction limits the sources the reporter may use. The exact control
-format, search and retrieval tools, and enforcement remain open.
+source restriction limits the sources the reporter may use.
+[Worker operations](worker-operations.md#runtime-and-configuration) records the
+search and retrieval tools. The control format for a source restriction and its
+enforcement remain open.
 
 ### Reporting memory and coverage window
 
@@ -661,8 +674,10 @@ provides context for the worker.
 The user agreed to this approach; their reason was not stated. It helps avoid
 repeats, supports follow-up reporting, and lets a reporter find related work
 by another reporter. The tradeoff is that reporting requires archive retrieval
-and a bounded selection of prior coverage. Summary size and archive search
-remain implementation details to specify.
+and a bounded selection of prior coverage.
+[Worker operations](worker-operations.md#daily-batch-and-recovery) sets the size
+of the summary, and [article history search](article-history-search.md) defines
+archive search.
 
 Clarified on September 25, 2026: the prompt specifies the coverage span, and
 the worker's AI interprets it. The server stores and presents reports and
@@ -720,8 +735,9 @@ This is the owner's stated deployment plan. The existing infrastructure in
 references for implementation choices. Sharing the host avoids a separate
 hosting platform but requires controlling News resource use so it can coexist
 with the other applications. The
-[core stack is selected](implementation-design.md#accepted-core-stack);
-resource limits remain open.
+[core stack is selected](implementation-design.md#accepted-core-stack), and
+[server operations](server-operations.md#release-and-first-rollout) sets the
+resource limits.
 
 Clarified on September 24, 2026: current VPS capacity is a starting constraint,
 not a permanent ceiling. The owner can expand it when needed and can move
@@ -742,4 +758,4 @@ and shared writing guidance. These details do not reopen accepted scheduling,
 authentication, article-format, or coverage decisions.
 
 Evaluating the current model's reporting quality remains open, as do the
-details that individual decisions above leave open.
+control format and enforcement for a [source restriction](#research-sources).

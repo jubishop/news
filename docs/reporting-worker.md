@@ -7,7 +7,7 @@ status: current
 The newsroom stores and coordinates reporting; a separate worker performs
 the research and AI work. This document defines that boundary within the
 [selected application stack](implementation-design.md#accepted-core-stack).
-Accepted requirements and proposed implementation details are separate.
+Accepted requirements and engineering details are separate.
 The implemented [server contract](server-contract.md) translates this behavior
 into concrete records and HTTP operations without selecting a model engine.
 
@@ -290,8 +290,9 @@ reporting is due by making that request, so an empty day still produces a
 signal. This needs no separate background heartbeat process.
 
 Return paused reporters whose reporting day is due so the worker can submit
-their skipped outcomes. Exact API operations and activation of monitoring
-during deployment remain to be specified.
+their skipped outcomes. The [server contract](server-contract.md#daily-discovery-and-claims)
+defines the API operations, and [server operations](server-operations.md#monitoring-and-email)
+covers activating monitoring.
 
 If a whole Pacific calendar day passes without a check-in, show a worker
 communication warning and send one email for the incident. This detects a
@@ -329,12 +330,12 @@ share its planned start time. The tradeoff is that missing work is detected
 the following day. A worker that starts close to midnight can be marked
 overdue while still working, and later success clears that warning.
 
-### Proposed monitoring implementation
+### Monitoring implementation
 
-Engineering recommendation; not yet accepted: use a small periodic server-side
-maintenance command to make due work available and inspect overdue runs.
-Monitoring must not depend on a worker being online or the owner opening the
-site.
+A small periodic server-side
+[maintenance command](server-operations.md#monitoring-and-email) makes due work
+available and inspects overdue runs. Monitoring must not depend on a worker
+being online or the owner opening the site.
 
 Missed one-time work follows the accepted
 [contractor policy](product-design.md#recurring-reporters-and-one-time-contractors):
@@ -361,10 +362,10 @@ and must not mark individual reports as complete.
 Implement this with one logical outage incident across affected reporting
 days and ordinary per-run failure incidents when communication is healthy.
 Notification-delivery retries are attempts to deliver the original alert,
-not permission to create new daily reminders. Exact incident resolution,
-handling of reports still outstanding after contact resumes, recovery notices,
-and email-delivery retry mechanics remain implementation details to specify.
-Use the selected [Resend delivery](implementation-design.md#email-delivery)
+not permission to create new daily reminders. Resolving an incident sends no
+recovery notice. [Server operations](server-operations.md#monitoring-and-email)
+defines incident resolution, reports still outstanding after contact resumes,
+and email-delivery retries. Use the selected [Resend delivery](implementation-design.md#email-delivery)
 from the VPS. Sending credentials belong to the server, not the research worker.
 
 ## Missed recurring runs and catch-up
@@ -404,14 +405,14 @@ fixed lower/upper research boundaries are withdrawn. Neither cadence, a
 successful empty result, nor the time an attempt started authorizes the server
 to infer coverage. Coverage metadata on successful empty outcomes, if wanted,
 would also have to be supplied by the worker; it is not part of the current
-article-only proposal.
+[result contract](server-contract.md#results-and-receipts).
 
-## Proposed validation of submissions after deletion
+## Validation of submissions after deletion
 
 The accepted [reporter removal rule](product-design.md#reporter-removal-and-stable-identity)
 permits incoming work already underway, but requires rejection and an alert for
-ongoing new reporting after deletion. The following validation approach is an
-engineering recommendation for enforcing that accepted behavior:
+ongoing new reporting after deletion. These engineering rules enforce that
+accepted behavior:
 
 - Bind each submission to a server-issued run ID and its original reporter.
   Record when execution was claimed and when the reporter was deleted.
@@ -429,8 +430,9 @@ engineering recommendation for enforcing that accepted behavior:
 
 Do not discard a valid pre-deletion run solely because it was delivered late,
 and do not rely on a loose one-day permission window as a substitute for
-checking the assigned run. Exact expiration and response contracts remain to
-be specified.
+checking the assigned run. The server contract defines
+[claim expiration](server-contract.md#daily-discovery-and-claims) and the
+[responses](server-contract.md#results-and-receipts).
 
 ## Starting work and recovering after a crash
 
@@ -460,16 +462,16 @@ returns the original receipt without publishing again. A replaced attempt
 cannot publish a new result; this guards against a stalled old process later
 resuming. An identical retry of an already accepted result remains safe.
 
-These are accepted behavior rules. Exact claim-token mechanics, renewal and
-replacement timing, and retry delays remain implementation details to specify.
-They must preserve saved-result delivery and must not treat the reporting-day
+These are accepted behavior rules. The
+[server contract](server-contract.md#daily-discovery-and-claims) defines the
+claim-token mechanics, renewal and replacement timing, and retry delays. They
+must preserve saved-result delivery and must not treat the reporting-day
 deadline alone as cancellation of work already underway.
 
-## Proposed protocol requirements
+## Protocol requirements
 
-These engineering recommendations implement the agreed worker boundary and
-the accepted start and recovery behavior above. Exact endpoints, fields, and
-timings remain to be specified where noted.
+These engineering requirements implement the agreed worker boundary and
+the accepted start and recovery behavior above.
 
 - Claim a run atomically and issue an expiring claim token. Only the current
   claimant may complete it. A worker can renew the claim while it works.
@@ -487,7 +489,7 @@ timings remain to be specified where noted.
   future assignments and keep the reporter out of the active roster while
   retaining its identity for the incoming articles. Deletion alone must not
   invalidate work already underway or its current claim. Detect and alert on
-  new post-deletion reporting under the proposed validation above.
+  new post-deletion reporting under the validation rules above.
 - Retrieve history through the application and exclude deleted articles from
   future reporting context. Retain original reporter IDs on articles.
 - Submit a completed result as one operation. Validate and store its articles
@@ -505,6 +507,7 @@ timings remain to be specified where noted.
   discovers available work through its normal check and must not restart
   exhausted research on its own each day.
 
-The [server contract](server-contract.md#worker-api) now defines result payloads,
-claims, retries, and retired-record behavior. The [worker runbook](worker-operations.md)
-covers their implementation and the remaining deployment steps.
+The [server contract](server-contract.md#worker-api) defines the endpoints, result
+payloads, timings, claims, retries, and retired-record behavior. The
+[worker runbook](worker-operations.md) covers their implementation and
+commissioning.
