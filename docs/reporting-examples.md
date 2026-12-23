@@ -106,10 +106,13 @@ cases above.
 
 ### Open questions exposed by this example
 
-- How much prior coverage should be included, and what counts as a recent pick?
-- How should delayed or missed runs handle a weekend that is already underway
-  or over?
-- What research duration and cost are acceptable for this level of detail?
+- What counts as a recent pick?
+- What research cost is acceptable for this level of detail?
+
+[Worker operations](worker-operations.md#daily-batch-and-recovery) sets how much
+prior coverage a reporter receives and how long research can run. The
+[catch-up policy](reporting-worker.md#missed-recurring-runs-and-catch-up) lets
+the worker choose the span after a delayed or missed run.
 
 ## Research updates after missed runs
 
@@ -143,5 +146,5 @@ as an outcome without implying a server-calculated coverage span.
 
 Automated server tests can verify supplied metadata, retrieval, and outcome
 states using deterministic fixtures. Whether the worker selects and actually
-covers the right span requires representative reporting runs in the later
-worker phase. Correct metadata storage cannot prove research completeness.
+covers the right span requires representative reporting runs. Correct metadata
+storage cannot prove research completeness.

@@ -162,7 +162,7 @@ before research begins. No article row exists until a result is accepted.
 | `worker_id` | Logical identity obtained from authentication. |
 | `config_snapshot_json` | Name, full prompt, schedule, pause flag, and configuration version supplied when claimed. |
 | `started_at`, `finished_at` | Server-recorded attempt times. |
-| `claim_token_hash`, `claim_expires_at` | Proposed ownership and recovery fields; never store the raw token. |
+| `claim_token_hash`, `claim_expires_at` | Ownership and recovery fields; never store the raw token. |
 | `outcome` | Nullable `published`, `nothing_to_publish`, `skipped_paused`, or `failed`. |
 | `reason` | Explanation for an empty or skipped result. |
 | `error_code`, `error_message`, `retryable` | Failure details and retry classification. |
@@ -243,8 +243,8 @@ payload in that receipt. An identical delivery retry still returns the receipt
 and never inserts the purged article again. A receipt can therefore refer to
 an article ID whose content no longer exists.
 
-Proposed implementation: index `deleted_at` for periodic cleanup, use UTC
-timestamps for the 30-day interval, and reject restoration at or after the
+The implementation indexes `deleted_at` for periodic cleanup, uses UTC
+timestamps for the 30-day interval, and rejects restoration at or after the
 deadline even if the next cleanup pass has not run yet. Restore and purge must
 check the current row in a transaction so they cannot race into resurrection.
 
@@ -322,6 +322,6 @@ Incidents can reference a run, a reporter, or the configured worker.
 In addition to primary and unique keys, start with indexes for visible articles
 by `(published_at, id)` and `(reporter_id, published_at, id)`, runs by
 `(state, expected_date)`, check-ins by `(worker_id, received_at)`, and pending
-incident delivery. Add archive search indexes after choosing the text search
-implementation and checking its query plans. All of these are ordinary local
-queries; none require AI execution on the server.
+incident delivery. [Archive search](server-contract.md#search-history-and-errors)
+has no index of its own. All of these are ordinary local queries; none require
+AI execution on the server.
