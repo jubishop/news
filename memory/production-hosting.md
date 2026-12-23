@@ -30,9 +30,10 @@ Track remaining production work in GitHub Issues.
   its key exists only there: replace a lost one with a new certificate, as
   vps-infra `docs/caddy.md#origin-certificates` describes.
 - Cloudflare's **News strict origin TLS** configuration rule applies strict
-  certificate validation only to that hostname. The shared zone uses Full TLS
-  for other applications. Do not change the whole zone to strict without
-  checking their origin certificates.
+  certificate validation only to that hostname. The shared zone stays Full
+  because it also proxies records on GitHub Pages and Squarespace; check their
+  certificates before making the whole zone strict, as vps-infra
+  `docs/caddy.md#origin-certificates` describes.
 - Separate Access applications cover `/newsroom` plus `/newsroom/*`, and
   `/api` plus `/api/*`. The newsroom allows only the selected owner. The
   `News worker` API application has one policy, `News Mac worker service
@@ -109,8 +110,9 @@ The sender is `News <news@jubishop.com>`.
 
 ## Deployment identity
 
-GitHub's `production` environment permits `main`. It contains the dedicated
-SSH key and pinned host-key secrets and the VPS host variable. The root SSH
+GitHub's `production` environment permits `main` and holds the secrets and
+variable that [deployment setup](../docs/deployment.md#one-time-setup) lists,
+for both the tailnet join and SSH. The root SSH
 authorized-key entry forces `/usr/local/sbin/news-receive-release` with SSH
 restrictions. It cannot open a shell or create forwarding tunnels. Since
 October 14, 2026 (Pacific), root runs only the [deploy kit](../docs/deployment.md#deploy-kit)
