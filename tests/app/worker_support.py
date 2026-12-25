@@ -39,6 +39,7 @@ STOP_LIMIT = 30
 class Newsroom:
     def __init__(self):
         self.requests = []
+        self.user_agents = []
         self.results = []
         self.claims = {}
         self.receipts = {}
@@ -143,6 +144,7 @@ class WorkerFixture(unittest.TestCase):
                 self.dispatch()
 
             def dispatch(self):
+                fixture.user_agents.append(self.headers.get("User-Agent"))
                 if (self.headers.get("CF-Access-Client-Id") != "test-id" or
                         self.headers.get("CF-Access-Client-Secret") != "test-secret"):
                     self.send_error(403)
