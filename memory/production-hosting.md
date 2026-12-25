@@ -43,6 +43,13 @@ Track remaining production work in GitHub Issues.
   Worker monitoring is enabled: `/etc/news/app.env` sets
   `NEWS_MONITOR_WORKER="true"` and `NEWS_MONITOR_START_DATE="2026-09-27"`.
   The policy, the 403, and these settings were verified October 23, 2026.
+- A Cloudflare Page Rule turns off only the Browser Integrity Check, for
+  `https://news.jubishop.com/api/v1/worker/*`, because that check rejected the
+  worker's Python requests when it was commissioned
+  ([#4](https://github.com/jubishop/news/issues/4)). Keep the rule; the check
+  stays on for the rest of the zone. Its ID is
+  `worker_browser_check_page_rule_id` in `~/.config/news/cloudflare.json`. The
+  rule and the zone setting were read on December 25, 2026.
 - The worker's service token expires September 26, 2027, at 11:59 PM PDT
   (2027-09-27 06:59:52 UTC), as `service_token_expires_at` in
   `~/.config/news/worker.json` showed on December 5, 2026. After that the
