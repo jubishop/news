@@ -144,6 +144,10 @@ found port 3070 free; confirm this before rollout.
    During the server-only phase, the API application can deny everyone until
    its dedicated worker service token is available. Keep the separate audience
    configured; do not substitute an owner token or an authentication bypass.
+   Add a Page Rule that turns off only the Browser Integrity Check for
+   `https://news.jubishop.com/api/v1/worker/*`, and leave the check on for the
+   rest of the zone. The worker sends Python's default `User-Agent`, which that
+   check blocks with error 1010 before the request reaches Access or News.
 3. Create a dedicated private R2 Standard bucket, scoped object credentials,
    and a Restic encryption password. Keep a recoverable copy of that password
    outside the VPS. Initialize the repository once with `restic init` using
