@@ -88,6 +88,8 @@ class NewsAPI:
             "CF-Access-Client-Id": settings["client_id"],
             "CF-Access-Client-Secret": settings["client_secret"],
             "Accept": "application/json", "Content-Type": "application/json",
+            # Cloudflare's Browser Integrity Check blocks Python's default User-Agent.
+            "User-Agent": "News-Worker/1",
         }
         if not all(isinstance(v, str) and v and "\n" not in v and "\r" not in v for v in self.headers.values()):
             raise WorkerError("Worker service credentials are required.")

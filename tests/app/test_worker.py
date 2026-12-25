@@ -547,6 +547,12 @@ sys.exit(worker.main())
                 except ProcessLookupError:
                     pass
 
+    def test_every_api_request_identifies_the_worker(self):
+        self.server.add()
+        self.assertEqual(self.execute(), 0)
+        self.assertEqual({method for method, _, _ in self.server.requests}, {"GET", "POST"})
+        self.assertEqual(set(self.server.user_agents), {"News-Worker/1"})
+
     def test_http_retries_use_identical_claim_and_result_payloads(self):
         self.server.add()
         self.settings["http_retry_delays"] = [0, 0, 0]
