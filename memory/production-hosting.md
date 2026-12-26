@@ -90,13 +90,14 @@ The owner's Mac keeps mode-0600 recovery files under the mode-0700 directory
 | `deploy_ed25519` | Dedicated restricted deployment SSH key. |
 | `known_hosts` | Pinned VPS SSH host key for its tailnet address. |
 
-Keep these paths private and out of Git. Update the relevant copies together
+The Mac's home repository, which is private, tracks these files; never add them
+to this repository, which is public. Update the relevant copies together
 when rotating credentials, except `app.env`'s `RESEND_API_KEY` and
 `NEWS_ALERT_TO`: change those in `~/.env` only, and vps-infra's
 [alert settings sync](https://github.com/jubishop/vps-infra/blob/main/docs/alert-env-sync.md)
 carries them to both `app.env` copies and restarts `news.service`, as
 [setup step 4](../docs/server-operations.md#provisioning-prerequisites)
-describes. Losing both copies of the Restic password makes
+describes. Losing every copy of the Restic password makes
 the encrypted backups unusable. Temporary transfer files such as
 `~/.news-backup.env` are not recovery locations; remove them after a verified
 transfer.
