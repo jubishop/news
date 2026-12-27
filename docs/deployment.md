@@ -85,10 +85,13 @@ The key can still deploy any release whose kit files match, and that release's
 code runs as `news` with the application's data and credentials.
 
 A deployment compares the archive's kit files, which `git archive` takes from
-the tested commit, with the installed kit by digest. When a commit changes a
-kit file, its deployment fails with a message naming
-`bin/install-deploy-kit`. From a trusted checkout, with the owner's SSH
-access rather than the deploy key, run:
+the tested commit, with the installed kit by digest. Within minutes of a commit
+on `main` that changes a kit file, the owner's `~/bin/auto-deploy`, through
+[`.auto-deploy.json`](../.auto-deploy.json), installs its kit from the owner's
+Mac, whose SSH access the deploy key lacks. A deployment that comes first fails
+with a message naming `bin/install-deploy-kit`, and is rerun once the kit is
+installed. `~/bin/auto-deploy news` does both at once. To install a kit from
+elsewhere, run in a trusted checkout:
 
 ```sh
 bin/install-deploy-kit root@YOUR_SSH_HOST REVISION
@@ -99,7 +102,7 @@ tree, and computes the digest by running that revision's own `receive-release`
 locally to select the kit, so the installer, the host receiver, and the deploy
 job agree on the files and digest. Under the deployment lock, the host replaces
 the kit, removes kit files that the revision no longer has, and reports the
-digest, which must match. Then rerun the failed deploy job with **Run
+digest, which must match. Then rerun a failed deploy job with **Run
 workflow** on `main`. Installing a kit changes no running service; the next
 deployment installs its units. A later deployment of a revision with a
 different kit fails until its kit is installed. `status` prints the active
@@ -198,8 +201,8 @@ restrict,command="/usr/local/sbin/news-receive-release" ssh-ed25519 PUBLIC_KEY n
 This key cannot open an interactive shell, transfer arbitrary files, or create
 SSH forwarding tunnels, and root runs only the installed kit for it. It can
 still deploy releases whose code runs as `news`; protect `main` and the
-production environment accordingly. Installing or updating the kit is an
-explicit host administration step with the owner's access, outside releases.
+production environment accordingly. Installing or updating the kit takes the
+owner's access, outside releases.
 
 The VPS answers SSH only on its tailnet address, so the deploy job first joins
 the tailnet as an ephemeral `tag:ci` node with `tailscale/github-action` and

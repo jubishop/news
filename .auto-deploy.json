@@ -1,0 +1,4 @@
+{
+  "paths": ["ops"],
+  "command": ["update-deploy-kit"]
+}
