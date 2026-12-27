@@ -6,6 +6,7 @@ A fake gh reports the production deployments.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -335,6 +336,16 @@ class DeploymentDecisionTests(unittest.TestCase):
             self.directory = source.parent / "shallow"
             self.git("clone", "-q", "--depth=1", source.as_uri(), str(self.directory), cwd=source)
             self.assert_still_deploys(head, "incomplete history")
+
+    def test_failed_file_listing_deploys(self):
+        self.commit("Document the server", "docs/server.md")
+        head = self.commit("Test the server" + SKIP, "tests/test_app.py")
+        git = self.directory.parent / "broken/git"
+        git.parent.mkdir()
+        git.write_text('#!/bin/sh\n[ "$1" != diff-tree ] || { echo "fatal: unable to read tree" >&2; exit 128; }\n'
+                       f'exec "{shutil.which("git")}" "$@"\n')
+        git.chmod(0o755)
+        self.assert_still_deploys(head, "unable to read tree", PATH=str(git.parent) + os.pathsep + self.path)
 
     def test_unreadable_revision_fails_without_a_deployment_decision(self):
         result = subprocess.run(

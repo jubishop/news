@@ -152,6 +152,8 @@ def undeployed_change(revision):
                 return ("; ".join(problems) or f"Commit {commit[:7]} has no valid skip") + ", and production lacks it"
     except (OSError, ValueError, LookupError, TypeError, AttributeError, subprocess.SubprocessError) as error:
         detail = getattr(error, "stderr", None) or str(error)
+        if isinstance(detail, bytes):  # From changes_only_markdown, or any timeout.
+            detail = detail.decode(errors="replace")
         return f"the last production deployment could not be checked ({' '.join(detail.split())})"
     print(f"Production has {deployed}, and every later commit skips deployment.", file=sys.stderr)
     return None
