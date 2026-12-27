@@ -36,7 +36,7 @@ Read the [concept](docs/concept.md) for the project's direction, the
 and SQLite stack, the [server contract](docs/server-contract.md) and
 [operations guide](docs/server-operations.md) for server v1, and
 [worker operations](docs/worker-operations.md) for the Claude Code worker and
-its required after-merge commissioning.
+its required after-merge steps.
 
 No CI gate is enforced, so run `bin/check --full` locally before delivering
 any code change, tests and CI included.

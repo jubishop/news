@@ -79,7 +79,7 @@ hand-written pages to bypass failed checks.
 - [Reporting worker](reporting-worker.md): newsroom API boundary, shared Claude Code
   engine selection, run outcomes, and overdue-work detection.
 - [Worker operations](worker-operations.md): Claude Code implementation, private
-  configuration, recovery, tests, and required after-merge LaunchAgent installation.
+  configuration, recovery, tests, required after-merge steps, and installation.
 - [Article history search](article-history-search.md): semantic retrieval,
   shared batch snapshots, local QMD setup, and retrieval checks.
 - [Pi research extension comparison](worker-research-comparison.md): package

@@ -466,20 +466,36 @@ into the public issue tracker. The worker saves operation state with atomic
 replacement and filesystem synchronization before network mutations. Disk
 failure still requires operator recovery; retain the directory for inspection.
 
-## After-merge commissioning
+## After-merge steps
 
-The owner explicitly requested on September 26, 2026 that installing the real
-scheduler be part of the original worker PR's after-merge work. Installation
-and its immediate verification belong in the after-merge handoff; waiting for
-the next scheduled run remains separate. Do not install from a disposable
-feature worktree.
+The LaunchAgent runs the worker from the permanent
+`/Users/jubi/projects/news` checkout, so a merged worker change takes effect
+once that checkout has it. When the merge's full checks and any server
+deployment have succeeded:
 
-After the PR is merged and its full checks pass:
+1. Update that checkout to the merged `main` without disturbing unrelated
+   work. If dependencies changed, run `bin/setup-application` there while no
+   batch is running.
+2. If the change needs new private configuration, such as a model that
+   `~/.config/news/worker.json` pins, update it.
+3. Run `bin/worker --config ~/.config/news/worker.json --check` there.
+4. If the change affects the agent that `news/worker_install.py` defines,
+   reinstall it as step 5 of [first installation](#first-installation) says.
 
-1. Confirm the merged commit and successful server deployment. Update the
-   permanent `/Users/jubi/projects/news` checkout to that reviewed `main`
-   revision without disturbing unrelated work. Run `bin/setup-application`
-   there if its environment is missing or dependencies changed.
+These steps belong in the pull request's after-merge handoff; waiting for the
+next scheduled batch remains separate.
+
+## First installation
+
+These steps set up a new installation from scratch. The current one was
+commissioned in [#4](https://github.com/jubishop/news/issues/4), closed
+September 27, 2026. The owner explicitly requested on September 26, 2026 that
+installing the real scheduler be part of the original worker PR's after-merge
+work. Do not install from a disposable feature worktree.
+
+1. Confirm the server is deployed. Update the permanent checkout to `main`
+   without disturbing unrelated work, and run `bin/setup-application` there if
+   its environment is missing or out of date.
 2. Commission the dedicated Cloudflare **Service Auth** token for the News API
    application, replacing the policy that denies all API access during the
    server-only phase. Keep the owner application's audience and policy
@@ -517,23 +533,12 @@ After the PR is merged and its full checks pass:
    restart News. Preserve other environment values and update the private
    recovery copy. Verify the settings and worker contact in the newsroom.
 8. Record the installed agent, verified check-in, monitoring start date,
-   and any remaining commissioning limitation in the PR and implementation
-   issue. Close implementation tracking only after these steps are verified.
+   and any remaining commissioning limitation in the issue that tracks the
+   installation. Close it only after these steps are verified.
 
-The owner's next step is to add reporters scheduled for tomorrow. Inspect the
-published articles, reporter outcomes, and private logs after the first 06:00
-batch. That later reporting-quality observation is separate from installation.
-
-### Moving an installed worker from Codex and cron
-
-An existing installation keeps its service token, server monitoring, history
-snapshot, and pending results. After the Claude Code change merges, perform
-steps 1, 3, 4, and 5 above. Before step 3, edit the mode-0600 private config:
-replace `codex` with the absolute `claude` path (`~/.local/bin/claude` from
-the official installer), set `model` to `claude-sonnet-5-6`, and replace
-`reasoning_effort` with `effort`. Step 5 retires the cron entry. Delete the
-old `cron.log` only after it is no longer needed. Observing the next 06:00
-batch is separate from this immediate migration.
+Inspect the published articles, reporter outcomes, and private logs after the
+first 06:00 batch. That later reporting-quality observation is separate from
+installation.
 
 To disable scheduled runs, run
 `launchctl bootout gui/$(id -u)/com.jubishop.news.worker` and remove
