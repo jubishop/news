@@ -126,9 +126,11 @@ for it; the key can still deploy releases whose code runs as `news`, so
 protect changes to `main`. Before then, the receiver ran each uploaded
 release's installer as root.
 
-The owner installs the receiver and kit with `bin/install-deploy-kit`,
-separately from application releases. The selected release is
-`/opt/news/current`; its `REVISION` file records the deployed commit. The
-receiver uses the shared Python runtime. `ops/receive-release` and the deploy
-kit in Git are the recovery source.
+Installing the receiver and kit takes the owner's SSH access, which the deploy
+key lacks, and is separate from application releases. After `main` changes
+them, the owner's Mac installs them automatically, as the
+[deploy kit](../docs/deployment.md#deploy-kit) section describes. The selected
+release is `/opt/news/current`; its `REVISION` file records the deployed
+commit. The receiver uses the shared Python runtime. `ops/receive-release` and
+the deploy kit in Git are the recovery source.
 Keep provider credentials out of GitHub deployment logs and release archives.
