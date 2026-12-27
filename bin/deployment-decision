@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Report whether a validated workflow run should deploy production.
 
+A push to main skips deployment only when every commit since the last
+successful production deployment, which it asks GitHub for with gh, has a valid
+News-Deploy skip or changes only Markdown outside the release. Any doubt
+deploys, as does a manual run. See docs/deployment.md#deployment-decisions.
+
 For a pull request, fail when its head commit has News-Deploy lines that Git
 doesn't read as trailers, or trailers that don't form a valid skip, so the
 decision its merge should carry is fixed first.
@@ -8,6 +13,7 @@ decision its merge should carry is fixed first.
 
 import argparse
 from collections import Counter
+import json
 import os
 import re
 import subprocess
@@ -16,6 +22,15 @@ import sys
 DECISION_LINE = re.compile(r"(news-deploy(?:-reason)?)[ \t]*:", re.IGNORECASE)
 UNREAD = "Commit {} has News-Deploy lines that Git doesn't read as trailers"
 INVALID = "Commit {} has News-Deploy trailers that don't form a valid skip: {}"
+# What ops/deploy-main uploads, where Markdown can reach production.
+RELEASE_PATHS = (b"news/", b"ops/")
+DEPLOYMENTS_QUERY = """query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    deployments(environments: ["production"], first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes { commitOid latestStatus { state } }
+    }
+  }
+}"""
 
 
 def annotate(level, message):
@@ -73,8 +88,77 @@ def invalid_decision(decisions, reasons):
     return problems
 
 
+def changes_only_markdown(revision):
+    """Return whether a commit changes only .md files, and none in the release.
+
+    A rename lists its old name too. A merge or empty commit lists no files, so it doesn't count.
+    """
+    paths = subprocess.run(
+        ["git", "diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-only", "-z", revision],
+        check=True, capture_output=True,
+    ).stdout.split(b"\0")[:-1]
+    return bool(paths) and all(
+        path.endswith(b".md") and not path.startswith(RELEASE_PATHS) for path in paths
+    )
+
+
+def assess(revision):
+    """Return why a commit needs no deployment, or None, and any problems with its decision."""
+    decisions, reasons, unread = read_decision(revision)
+    invalid = invalid_decision(decisions, reasons)
+    if decisions and not invalid:
+        return reasons[0], []
+    problems = [UNREAD.format(revision[:7])] if unread else []
+    if invalid:
+        problems.append(INVALID.format(revision[:7], "; ".join(invalid)))
+    if not problems and changes_only_markdown(revision):
+        return "Only Markdown outside the release changed.", []
+    return None, problems
+
+
+def last_deployed_revision():
+    """Return the revision of the newest successful production deployment, or None."""
+    answer = subprocess.run(
+        ["gh", "api", "graphql", "-f", "query=" + DEPLOYMENTS_QUERY, "-F", "owner={owner}", "-F", "name={repo}"],
+        check=True, capture_output=True, text=True, timeout=60,
+    ).stdout
+    for node in json.loads(answer)["data"]["repository"]["deployments"]["nodes"]:
+        if (node["latestStatus"] or {}).get("state") == "SUCCESS":
+            return node["commitOid"]
+    return None
+
+
+def undeployed_change(revision):
+    """Explain why production may lack a change up to this revision, or return None."""
+    try:
+        deployed = last_deployed_revision()
+        if deployed is None:
+            return "GitHub lists no successful production deployment"
+        if not re.fullmatch(r"[0-9a-f]{40}", deployed):
+            return "the last production deployment has no full commit SHA"
+        shallow = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"], check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        if shallow != "false":
+            return "this checkout has incomplete history"
+        if subprocess.run(["git", "merge-base", "--is-ancestor", deployed, revision], capture_output=True).returncode:
+            return f"this commit's history lacks {deployed}, the last revision deployed"
+        commits = subprocess.run(
+            ["git", "rev-list", "--reverse", f"{deployed}..{revision}"], check=True, capture_output=True, text=True,
+        ).stdout.split()
+        for commit in commits:
+            reason, problems = assess(commit)
+            if reason is None:
+                return ("; ".join(problems) or f"Commit {commit[:7]} has no valid skip") + ", and production lacks it"
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, subprocess.SubprocessError) as error:
+        detail = getattr(error, "stderr", None) or str(error)
+        return f"the last production deployment could not be checked ({' '.join(detail.split())})"
+    print(f"Production has {deployed}, and every later commit skips deployment.", file=sys.stderr)
+    return None
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("event")
     parser.add_argument("ref")
     parser.add_argument("revision")
@@ -98,19 +182,15 @@ def main():
         if errors:
             raise ValueError(" ".join(errors))
     elif deploy and args.event == "push":
-        decisions, reasons, unread = read_decision(args.revision)
-        problems = invalid_decision(decisions, reasons)
-        if decisions and not problems:
-            deploy = False
-            print("Skipping deployment: " + reasons[0], file=sys.stderr)
-        else:
-            if unread:
-                annotate("warning", UNREAD.format(commit) + ", so this push deploys by default.")
-            if problems:
-                annotate(
-                    "warning",
-                    INVALID.format(commit, "; ".join(problems)) + ", so this push deploys by default.",
-                )
+        reason, problems = assess(args.revision)
+        for problem in problems:
+            annotate("warning", problem + ", so this push deploys by default.")
+        if reason is not None:
+            if undeployed := undeployed_change(args.revision):
+                annotate("notice", f"Deploying although the pushed commit skips: {undeployed}.")
+            else:
+                deploy = False
+                print("Skipping deployment: " + reason, file=sys.stderr)
     print("deploy=" + str(deploy).lower())
 
 

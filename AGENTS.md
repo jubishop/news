@@ -41,7 +41,6 @@ its required after-merge commissioning.
 No CI gate is enforced, so run `bin/check --full` locally before delivering
 any code change, tests and CI included.
 
-Before pushing or merging to `main`, assess the complete delivery under the
+Before pushing or merging to `main`, assess each of your commits under the
 [deployment policy](docs/deployment.md#deployment-decisions), and record a
-skip decision only for a functionally immaterial delivery with no outstanding
-material release.
+skip decision only on a functionally immaterial one.

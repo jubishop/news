@@ -22,17 +22,23 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read # Find the last successful production deployment.
     outputs:
       deploy: ${{ steps.decision.outputs.deploy }}
     steps:
       # On a pull request, check the head commit, whose trailers its squash merge should keep.
+      # On a push, read every commit since the last production deployment, which needs the full history.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Decide whether deployment is needed
         id: decision
         env:
+          GH_TOKEN: ${{ github.token }}
           REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bin/deployment-decision "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$REVISION" >> "$GITHUB_OUTPUT"
 
@@ -78,9 +84,11 @@ jobs:
       contents: read
       id-token: write # Join the tailnet through Tailscale workload identity federation.
     steps:
+      # ops/deploy-main compares the revision with main and with production's, which needs the full history.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       # The VPS answers SSH only on its tailnet address. See docs/deployment.md.
       - name: Join the tailnet
         uses: tailscale/github-action@d1b6cd204f8dceda5b3eaad7f1f767be390056cd # Pinned: third-party action in a job holding deploy credentials (v4.2.0)

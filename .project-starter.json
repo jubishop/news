@@ -26,5 +26,9 @@
     "AGENTS.md": "3251f8ec9a9e97af8e26ea983163a49d35e748f2b95290b360887ee21bd90adb",
     ".gitignore": "25eeca4e619f1c731bc245b73427fcd0d85b5264265beb758010f6eda123242d"
   },
-  "overrides": {}
+  "overrides": {},
+  "syncCommitTrailers": {
+    "News-Deploy": "skip",
+    "News-Deploy-Reason": "Project Starter sync; nothing it changes runs in production."
+  }
 }

@@ -1,5 +1,9 @@
-"""Exercise the CI deployment decision through its command and real commits."""
+"""Exercise the CI deployment decision through its command and real commits.
 
+A fake gh reports the production deployments.
+"""
+
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -43,6 +47,8 @@ BELOW_DASHES = (
     "Before\n---\nAfter\n\n"
     "News-Deploy: skip\nNews-Deploy-Reason: Documentation only.\n" + CO_AUTHOR
 )
+SKIP = "\n\nNews-Deploy: skip\nNews-Deploy-Reason: Tests only."
+STILL_DEPLOYS = "Deploying although the pushed commit skips"
 UNREAD = "that Git doesn't read as trailers"
 INVALID = "don't form a valid skip"
 # Each readable but invalid decision, with the problem its error must name.
@@ -62,31 +68,69 @@ class DeploymentDecisionTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.directory = Path(temporary.name)
-        self.git("init", "-q")
+        self.directory = Path(temporary.name) / "checkout"
+        self.directory.mkdir()
+        fakes = Path(temporary.name) / "fakes"
+        fakes.mkdir()
+        gh = fakes / "gh"
+        gh.write_text('#!/bin/sh\n[ -z "$GH_FAILURE" ] || { echo "$GH_FAILURE" >&2; exit 1; }\nprintf "%s" "$GH_ANSWER"\n')
+        gh.chmod(0o755)
+        self.path = str(fakes) + os.pathsep + os.environ["PATH"]
+        self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.com")
+        self.git("config", "core.hooksPath", "/dev/null")
+        self.released = self.commit("First release", "news/app.py")
 
-    def git(self, *args):
+    def git(self, *args, cwd=None):
         return subprocess.run(
-            ["git", *args], cwd=self.directory, check=True, capture_output=True, text=True
+            ["git", *args], cwd=cwd or self.directory, check=True, capture_output=True, text=True
         ).stdout.strip()
 
-    def run_decision(self, message, event="push", ref="refs/heads/main", actions=False):
-        self.git("-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", message)
-        revision = self.git("rev-parse", "HEAD")
-        environment = {key: value for key, value in os.environ.items() if key != "GITHUB_ACTIONS"}
-        if actions:
-            environment["GITHUB_ACTIONS"] = "true"
+    def commit(self, message, *paths):
+        """Commit a change to each path, or an empty commit without one, and return its hash."""
+        for path in paths:
+            file = self.directory / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with file.open("a") as stream:
+                stream.write(message + "\n")
+            self.git("add", path)
+        self.git("commit", "--allow-empty", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def decide_revision(self, revision, *deployments, event="push", ref="refs/heads/main", **environment):
+        """Decide on a revision, given production's deployments as (revision, state) pairs, newest first."""
+        nodes = [{"commitOid": commit, "latestStatus": state and {"state": state}} for commit, state in deployments]
+        answer = json.dumps({"data": {"repository": {"deployments": {"nodes": nodes}}}})
+        inherited = {key: value for key, value in os.environ.items() if key != "GITHUB_ACTIONS"}
         return subprocess.run(
             [sys.executable, str(ROOT / "bin/deployment-decision"), event, ref, revision],
-            cwd=self.directory, env=environment, capture_output=True, text=True,
+            cwd=self.directory, env=inherited | {"PATH": self.path, "GH_ANSWER": answer, "GH_FAILURE": ""} | environment,
+            capture_output=True, text=True,
         )
+
+    def run_decision(self, message, event="push", ref="refs/heads/main", actions=False):
+        """Decide on a new commit while production has every earlier one."""
+        deployed = self.git("rev-parse", "HEAD")
+        return self.decide_revision(self.commit(message), (deployed, "SUCCESS"), event=event, ref=ref,
+                                    **({"GITHUB_ACTIONS": "true"} if actions else {}))
 
     def decide(self, message, event="push", ref="refs/heads/main", actions=False):
         result = self.run_decision(message, event, ref, actions)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result
+
+    def assert_skips(self, revision, *deployments):
+        result = self.decide_revision(revision, *(deployments or [(self.released, "SUCCESS")]))
+        self.assertEqual((result.returncode, result.stdout), (0, "deploy=false\n"), result.stderr)
+        self.assertIn("Skipping deployment: ", result.stderr)
+
+    def assert_still_deploys(self, revision, why, *deployments, **environment):
+        """The pushed commit skips, but something else needs a deployment."""
+        result = self.decide_revision(revision, *(deployments or [(self.released, "SUCCESS")]), **environment)
+        self.assertEqual((result.returncode, result.stdout), (0, "deploy=true\n"), result.stderr)
+        self.assertIn(STILL_DEPLOYS, result.stderr)
+        self.assertIn(why, result.stderr)
 
     def test_push_deploys_by_default(self):
         self.assertEqual(self.decide("Change server behavior").stdout, "deploy=true\n")
@@ -208,6 +252,89 @@ class DeploymentDecisionTests(unittest.TestCase):
         ):
             with self.subTest(event=event, ref=ref):
                 self.assertEqual(self.decide("Change", event, ref).stdout, "deploy=false\n")
+
+    def test_skip_deploys_while_production_lacks_an_earlier_change(self):
+        change = self.commit("Change the server", "news/app.py")
+        for message, path in (
+            ("Document the server", "docs/server.md"),
+            ("Sync Project Starter [skip ci]" + SKIP, "bin/check"),
+            ("Test the server" + SKIP, "tests/test_app.py"),
+        ):
+            with self.subTest(message=message):
+                self.assert_still_deploys(self.commit(message, path), change[:7])
+
+    def test_skip_holds_once_every_commit_since_the_last_deployment_skips(self):
+        change = self.commit("Change the server", "news/app.py")
+        for message, path in (
+            ("Document the server", "docs/server.md"),
+            ("Sync Project Starter [skip ci]" + SKIP, "bin/check"),
+            ("Test the server" + SKIP, "tests/test_app.py"),
+        ):
+            with self.subTest(message=message):
+                self.assert_skips(self.commit(message, path), (change, "SUCCESS"))
+
+    def test_failed_deployment_leaves_its_change_out_of_production(self):
+        change = self.commit("Change the server", "news/app.py")
+        head = self.commit("Test the server" + SKIP, "tests/test_app.py")
+        for state in ("FAILURE", "INACTIVE", "IN_PROGRESS", None):
+            with self.subTest(state=state):
+                self.assert_still_deploys(head, change[:7], (change, state), (self.released, "SUCCESS"))
+
+    def test_earlier_commit_without_a_valid_skip_deploys(self):
+        for message, why in (
+            ("Sync Project Starter [skip ci]", "has no valid skip"),
+            (SEPARATE_CO_AUTHOR, UNREAD),
+            ("Change\n\nNews-Deploy: skip", "no News-Deploy-Reason"),
+        ):
+            with self.subTest(message=message):
+                production = self.git("rev-parse", "HEAD")
+                earlier = self.commit(message, "bin/check")
+                head = self.commit("Test the server" + SKIP, "tests/test_app.py")
+                self.assert_still_deploys(head, why, (production, "SUCCESS"))
+                self.assert_still_deploys(head, earlier[:7], (production, "SUCCESS"))
+
+    def test_only_markdown_outside_the_release_skips_without_trailers(self):
+        self.commit("Document the server", "docs/server.md", "README.md")
+        self.assert_skips(self.commit("Test the server" + SKIP, "tests/test_app.py"))
+        for name, message, paths in (
+            ("another file too", "Document and test", ("docs/server.md", "tests/test_app.py")),
+            ("Markdown in the application", "Add a template", ("news/templates/welcome.md",)),
+            ("Markdown in the deploy kit's folder", "Explain the units", ("ops/README.md",)),
+            ("an invalid decision", "Document\n\nNews-Deploy: maybe", ("docs/server.md",)),
+            ("no file", "Start the checks", ()),
+        ):
+            with self.subTest(name):
+                production = self.git("rev-parse", "HEAD")
+                earlier = self.commit(message, *paths)
+                result = self.decide_revision(earlier, (production, "SUCCESS"))
+                self.assertEqual(result.stdout, "deploy=true\n", result.stderr)
+                head = self.commit("Test the server" + SKIP, "tests/test_app.py")
+                self.assert_still_deploys(head, earlier[:7], (production, "SUCCESS"))
+
+    def test_file_renamed_to_markdown_deploys(self):
+        self.git("mv", "news/app.py", "app.md")
+        renamed = self.commit("Turn the application into a page")
+        head = self.commit("Test the server" + SKIP, "tests/test_app.py")
+        self.assert_still_deploys(head, renamed[:7])
+
+    def test_any_doubt_about_production_deploys(self):
+        head = self.commit("Test the server" + SKIP, "tests/test_app.py")
+        with self.subTest("no successful deployment"):
+            self.assert_still_deploys(head, "no successful production deployment", (self.released, "FAILURE"))
+        with self.subTest("a failed query"):
+            self.assert_still_deploys(head, "HTTP 403", GH_FAILURE="HTTP 403")
+        with self.subTest("an unexpected answer"):
+            self.assert_still_deploys(head, "could not be checked", GH_ANSWER='{"data": null}')
+        with self.subTest("a deployed revision outside this history"):
+            self.git("checkout", "-q", "-b", "side", self.released)
+            side = self.commit("Change another branch", "news/app.py")
+            self.assert_still_deploys(head, side, (side, "SUCCESS"))
+        with self.subTest("a shallow checkout"):
+            self.git("checkout", "-q", "main")
+            source = self.directory
+            self.directory = source.parent / "shallow"
+            self.git("clone", "-q", "--depth=1", source.as_uri(), str(self.directory), cwd=source)
+            self.assert_still_deploys(head, "incomplete history")
 
     def test_unreadable_revision_fails_without_a_deployment_decision(self):
         result = subprocess.run(

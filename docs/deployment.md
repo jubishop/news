@@ -13,22 +13,36 @@ This supersedes the earlier PR-only delivery scope for server implementation.
 
 [Repository checks](../.github/workflows/check.yml) runs full validation on
 Python 3.14, the minimum, and on the latest stable Python for every
-push and PR. Both must pass before deployment. A push to `main`, including
-a merged PR, deploys after validation succeeds unless it carries the
-explicit skip decision described below. PR checks cannot deploy or read
-production credentials. A manual run on `main` requests deployment even when
-the commit carries a skip decision; it performs the same checks first.
+push and PR, except one that changes only Markdown, which starts no run. Both
+must pass before deployment. A push to `main`, including a merged PR, deploys
+after validation succeeds unless every change production lacks carries the
+[skip decision](#deployment-decisions) described below. PR checks cannot
+deploy or read production credentials. A manual run on `main` always requests
+deployment; it performs the same checks first.
 
 The production environment permits only the `main` branch. A new push does
 not cancel a running deployment. Runs are serialized, and a waiting run can
-be replaced by a newer push. Before upload, the deploy command checks that
-the tested revision is still the tip of `main`; it skips superseded revisions.
-Thus rapid pushes can deploy only the newest tested revision, rather than
-every intermediate commit. Database migrations must support that normal case.
+be replaced by a newer push, which then deploys both changes. Thus rapid
+pushes can deploy only the newest tested revision, rather than every
+intermediate commit. Database migrations must support that normal case.
+
+Before upload, the deploy command compares the tested revision with `main` and
+with the active revision that the host reports. It deploys any revision that
+`main` contains and that equals or descends from production's, whatever has
+reached `main` since: a commit that starts no run, such as one of only
+Markdown or a Project Starter sync marked to skip CI, would otherwise leave
+the change undeployed behind a green run
+([#92](https://github.com/jubishop/news/issues/92)). A revision equal to
+production's deploys again, since a failed deployment can leave its release
+selected but stopped. A revision is superseded, and skipped, only when
+production has a newer one that contains it, so production never moves
+backwards. The command fails when it cannot read or compare the revisions, or
+when neither contains the other.
 
 The workflow uses these entry points:
 
-1. [deploy-main](../ops/deploy-main) exports the tested commit with `git archive`.
+1. [deploy-main](../ops/deploy-main) checks the tested commit against `main` and
+   production, then exports it with `git archive`.
    Only `news`, `ops`, and the production requirements are uploaded. Local
    environment files, databases, Git credentials, and test fixtures are absent.
 2. [receive-release](../ops/receive-release), the restricted SSH key's forced
@@ -123,9 +137,11 @@ checked September 25, 2026. The VPS lock also protects against manual installs.
 ## Deployment decisions
 
 On September 28, 2026, the owner requested that functionally immaterial changes
-stop causing production deployments. The agent preparing the push or merge
-assesses the complete delivery and records its decision in the final commit.
-CI executes that decision; it does not infer functional impact from filenames.
+stop causing production deployments. The agent preparing a push or merge
+assesses its own commits and records its decision in each one. CI executes
+those decisions; it does not infer functional impact from filenames, except
+that a commit of only Markdown outside `news/` and `ops/`, which the workflow
+uploads, needs no decision.
 
 Deploy changes that can affect the server's behavior, rendered content,
 dependencies, data, runtime settings, or production operations. Documentation,
@@ -134,35 +150,44 @@ release unaffected can skip deployment. Consider the actual effect: Markdown
 used as application content can be material, while a source comment can be
 immaterial.
 
-Before choosing to skip, confirm production already contains all outstanding
-material changes. Review the complete change since that deployed revision,
-including earlier commits in the push or merge. A pending or failed material
-release still needs deployment; a later documentation commit must not suppress
-it. For mixed changes or uncertainty, retain the default deployment.
+[deployment-decision](../bin/deployment-decision) skips a deployment only when
+every commit since the last successful production deployment skips, by its
+trailers or as such a Markdown commit. A later skip therefore never suppresses
+a pending or failed material release, so you need not confirm that production
+has the earlier changes: assess only your own commits. It also deploys on any
+doubt, such as when GitHub can't name that deployment or its revision isn't in
+the pushed commit's history. For mixed changes or uncertainty, retain the
+default deployment.
 
-For a reviewed immaterial delivery, add these Git trailers at the end of the
-final commit message, after a blank line, with a specific reason:
+For a reviewed immaterial delivery, add these Git trailers at the end of each
+commit's message, after a blank line, with a specific reason:
 
 ```text
 News-Deploy: skip
-News-Deploy-Reason: Agent instructions only; production contains all material changes.
+News-Deploy-Reason: Agent instructions and tests only.
 Co-Authored-By: Example Agent <agent@example.com>
 ```
 
 Git reads trailers only from a message's last paragraph. The deploy trailers
 share it with `Co-Authored-By` and any other trailers, with no blank line
 between them; a decision in an earlier paragraph is ignored. Confirm a commit's
-layout with `bin/deployment-decision push refs/heads/main <full-sha>`, which
-prints `deploy=false` for a readable skip.
+layout, and see what its push would do, with
+`bin/deployment-decision push refs/heads/main <full-sha>`. It prints
+`deploy=false` when nothing needs deployment. When that commit skips but an
+earlier one doesn't, it prints `deploy=true` and names the earlier one.
 
 Preserve the trailers in the final squash or merge commit that reaches `main`.
+Those on a PR's last commit must hold for the whole PR, since a squash keeps
+only them. A merge commit needs its own.
 GitHub's default squash message for several commits ends with a paragraph of
 co-authors alone, which drops them, so give such a squash a message that ends
-with the head commit's trailers. An unmarked commit keeps deployment enabled.
-Do not use a CI-skip marker: all validation still runs.
+with the head commit's trailers. An unmarked commit keeps deployment enabled
+until one succeeds. Do not use a CI-skip marker: all validation still runs.
+Project Starter's sync commits do carry one, so `.project-starter.json` gives
+them these trailers as `syncCommitTrailers`, and the owner's guidance review
+adds them to the commits it makes here.
 
-[deployment-decision](../bin/deployment-decision) reads the tested commit's
-trailers and supplies the deploy job's condition. A skipped deployment never
+The decision supplies the deploy job's condition. A skipped deployment never
 starts that job or loads its production credentials. The decision and reason
 remain reviewable in Git and in the decision job's log. This relies on the
 agent's assessment; it is not an automatic proof that two versions behave alike.
@@ -173,10 +198,11 @@ or readable trailers other than exactly one `News-Deploy: skip` and one
 non-empty `News-Deploy-Reason`: a missing or empty reason, two reasons,
 conflicting or unknown decisions, or a reason without a decision. The error
 names the problem, so it is fixed before merging. On `main`, either problem
-warns on the run's summary page and keeps deployment enabled. The `skip` value
-compares case-insensitively, like the trailer keys, so `News-Deploy: Skip` also
-skips. A commit whose last paragraph holds a readable skip still skips, even
-when a squash lists earlier commits' decisions above it.
+warns on the run's summary page and keeps deployment enabled. When a push that
+skips deploys anyway, the page says why, naming the earlier commit that needs
+it. The `skip` value compares case-insensitively, like the trailer keys, so
+`News-Deploy: Skip` also skips. A commit whose last paragraph holds a readable
+skip still skips, even when a squash lists earlier commits' decisions above it.
 
 Use **Run workflow** on `main` when an explicit deployment or retry is needed,
 including for a commit that previously skipped deployment.
@@ -269,9 +295,10 @@ not upload a manual release while one is running.
 
 If only public HTTPS verification failed, the origin may already be healthy.
 Check DNS, TLS, and the proxy before retrying. Use **Run workflow** on `main`
-or push a fix. Rerunning a superseded commit skips deployment. A deployment
-still running after a client disconnect holds the host lock; wait for its
-systemd result before retrying.
+or push a fix. Rerunning a commit's deploy job deploys it again unless
+production has a newer one that contains it. A deployment still running after
+a client disconnect holds the host lock; wait for its systemd result before
+retrying.
 
 Installer tests use disposable Linux roots with external commands replaced
 at their boundaries. They exercise the real shell script, including failure

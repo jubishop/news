@@ -10,19 +10,54 @@ case "$revision" in ''|*[!0-9a-f]*) echo 'Expected a full commit SHA.' >&2; exit
 : "${NEWS_DEPLOY_KEY:?Set NEWS_DEPLOY_KEY to the private key path}"
 : "${NEWS_DEPLOY_KNOWN_HOSTS:?Set NEWS_DEPLOY_KNOWN_HOSTS to the pinned host key file}"
 
-latest=$(git ls-remote --exit-code origin refs/heads/main)
-latest=${latest%%[[:space:]]*}
-if [ "$latest" != "$revision" ]; then
-    echo "Skipping superseded revision $revision; main is $latest."
+# Run one of the deploy key's commands on the host; see ops/receive-release.
+receiver() {
+    ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+        -o UserKnownHostsFile="$NEWS_DEPLOY_KNOWN_HOSTS" -o ConnectTimeout=15 \
+        -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+        -i "$NEWS_DEPLOY_KEY" "root@$NEWS_DEPLOY_HOST" "$1"
+}
+
+# Tell whether commit $1 equals or descends from commit $2, and stop if Git can't.
+contains() {
+    result=0
+    git merge-base --is-ancestor "$2" "$1" || result=$?
+    [ "$result" -le 1 ] || { echo "Could not compare $2 with $1." >&2; exit 1; }
+    return "$result"
+}
+
+git fetch --quiet --no-tags origin refs/heads/main
+main=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+contains "$main" "$revision" || {
+    echo "Revision $revision is not in main ($main). Deploy one that main contains." >&2
+    exit 1
+}
+
+host=$(receiver status </dev/null)
+active=$(printf '%s\n' "$host" | python3 -c '
+import json, re, sys
+active = json.load(sys.stdin)["active"]
+if active is not None and not re.fullmatch("[0-9a-f]{40}", active):
+    sys.exit("The host reported no full commit SHA for its active release.")
+print(active or "")
+')
+if [ -z "$active" ]; then
+    echo "Production has no active release, so this is the first deployment."
+elif contains "$revision" "$active"; then
+    # An equal revision deploys again, since one whose deployment failed may be stopped.
+    echo "Deploying $revision; production has $active."
+elif contains "$active" "$revision"; then
+    echo "Skipping superseded revision $revision; production has $active, which contains it."
     exit 0
+else
+    echo "Revision $revision doesn't contain $active, which production has, nor is it contained in it." >&2
+    exit 1
 fi
+
 archive=$(mktemp)
 trap 'rm -f "$archive"' EXIT HUP INT TERM
 git archive --format=tar --output="$archive" "$revision" news ops requirements.txt
-ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-    -o UserKnownHostsFile="$NEWS_DEPLOY_KNOWN_HOSTS" -o ConnectTimeout=15 \
-    -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-    -i "$NEWS_DEPLOY_KEY" "root@$NEWS_DEPLOY_HOST" "deploy $revision" < "$archive"
+receiver "deploy $revision" < "$archive"
 curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
     --retry 5 --retry-delay 2 --retry-connrefused https://news.jubishop.com/health
 echo "Deployed $revision to https://news.jubishop.com."

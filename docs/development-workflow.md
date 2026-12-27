@@ -62,9 +62,10 @@ requirement. Restic 0.16 or later is supported for backups. See the
 
 ## Deployment
 
-A push to `main` deploys after full validation unless its final commit records
-a reviewed skip decision with `News-Deploy` trailers. Use **Run workflow** on
-`main` to deploy explicitly. See [automatic deployment](deployment.md) and its
+A push to `main` deploys after full validation unless every commit that
+production lacks records a reviewed skip decision with `News-Deploy` trailers
+or changes only Markdown. Use **Run workflow** on `main` to deploy
+explicitly. See [automatic deployment](deployment.md) and its
 [deployment decisions](deployment.md#deployment-decisions), following the
 [deployment policy](foundation/engineering-policy.md#deployment-decisions).
 
