@@ -184,8 +184,8 @@ co-authors alone, which drops them, so give such a squash a message that ends
 with the head commit's trailers. An unmarked commit keeps deployment enabled
 until one succeeds. Do not use a CI-skip marker: all validation still runs.
 Project Starter's sync commits do carry one, so `.project-starter.json` gives
-them these trailers as `syncCommitTrailers`, and the owner's guidance review
-adds them to the commits it makes here.
+them these trailers as `syncCommitTrailers`, and the owner's nightly audits
+add them to the commits they make here.
 
 The decision supplies the deploy job's condition. A skipped deployment never
 starts that job or loads its production credentials. The decision and reason
